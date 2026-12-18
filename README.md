@@ -7,7 +7,7 @@ pydantic pilnuje dwóch pipeline'ów naraz — streamingowego (Pub/Sub → Cloud
 i batchowego — a rekord, który kontraktu nie spełnia, trafia do kwarantanny z powodem
 odrzucenia i oryginalną treścią.
 
-> **Status:** wszystkie 7 etapów gotowe. 219 testów, 100% pokrycia; streaming, batch
+> **Status:** wszystkie 7 etapów gotowe. 220 testów, 100% pokrycia; streaming, batch
 > i Terraform sprawdzane w CI przy każdym pull requeście.
 > **Demo na GCP: niewykonane.** Infrastruktura jest kompletnym, zwalidowanym kodem
 > Terraforma, ale świadomie nie została uruchomiona — nie istnieje projekt GCP ani wdrożona
@@ -461,7 +461,7 @@ MIT — zobacz [LICENSE](LICENSE).
 | --- | --- | --- |
 | walidacja przed publikacją | producent danych | błędny rekord nie wchodzi do transportu |
 | walidacja po odbiorze | usługa ingest | drugi raz ten sam kontrakt: dane mogą przyjść spoza publishera |
-| zapis, potem 204 | usługa ingest | potwierdzenie dopiero po zapisie (ponowienie po awarii zapisu: patrz [diagram sekwencji](uml-diagram.md)) |
+| zapis, potem 204 | usługa ingest | potwierdzenie dopiero po zapisie — awaria nie gubi rekordu |
 | powtórka i duplikat | usługa ingest | powtórka bez duplikatu, a konflikt widać w kwarantannie |
 | ponowienie i dead-letter | Pub/Sub | ponowienia i dead-letter zamiast utraty zdarzenia |
 

@@ -136,6 +136,27 @@ def test_sink_failure_is_nacked_so_pubsub_retries(valid_line: bytes) -> None:
     assert response.status_code == 500
 
 
+def test_retry_after_failed_write_stores_the_event(sink_dir: Path, valid_line: bytes) -> None:
+    """Ponowienie po 500 to nie powtórka: rekord nie został zapisany, więc musi trafić do sinka."""
+
+    class FailingOnceSink(LocalJsonlSink):
+        failed = False
+
+        def write_events(self, events: Sequence[PurchaseEvent]) -> None:
+            if not self.failed:
+                self.failed = True
+                raise OSError("sink unavailable")
+            super().write_events(events)
+
+    client = TestClient(create_app(FailingOnceSink(sink_dir)), raise_server_exceptions=False)
+
+    first = client.post("/", json=envelope(valid_line))
+    retry = client.post("/", json=envelope(valid_line))
+
+    assert (first.status_code, retry.status_code) == (500, 204)
+    assert len(_lines(sink_dir / EVENTS_FILE)) == 1
+
+
 def test_health_endpoint(client: TestClient) -> None:
     assert client.get("/health").json() == {"status": "ok"}
 

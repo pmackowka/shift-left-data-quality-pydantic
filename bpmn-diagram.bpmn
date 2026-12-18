@@ -79,9 +79,10 @@
 <bpmn:serviceTask id="i_ev" name="Zapisz do events"><bpmn:incoming>f_i_seen_i_ev</bpmn:incoming><bpmn:outgoing>f_i_ev_i_ackm</bpmn:outgoing><bpmn:dataOutputAssociation id="da_i_ev_i_evstore"><bpmn:targetRef>i_evstore</bpmn:targetRef></bpmn:dataOutputAssociation></bpmn:serviceTask>
 <bpmn:exclusiveGateway id="i_qm"><bpmn:incoming>f_i_ok_i_qm</bpmn:incoming><bpmn:incoming>f_i_seen_i_qm</bpmn:incoming><bpmn:outgoing>f_i_qm_i_q</bpmn:outgoing></bpmn:exclusiveGateway>
 <bpmn:serviceTask id="i_q" name="Zapisz do quarantine"><bpmn:incoming>f_i_qm_i_q</bpmn:incoming><bpmn:outgoing>f_i_q_i_ackm</bpmn:outgoing><bpmn:dataOutputAssociation id="da_i_q_i_qstore"><bpmn:targetRef>i_qstore</bpmn:targetRef></bpmn:dataOutputAssociation></bpmn:serviceTask>
-<bpmn:boundaryEvent id="i_evx" name="Błąd zapisu" attachedToRef="i_ev"><bpmn:outgoing>f_i_evx_i_errm</bpmn:outgoing><bpmn:errorEventDefinition id="i_evx_def" /></bpmn:boundaryEvent>
+<bpmn:boundaryEvent id="i_evx" name="Błąd zapisu" attachedToRef="i_ev"><bpmn:outgoing>f_i_evx_i_rel</bpmn:outgoing><bpmn:errorEventDefinition id="i_evx_def" /></bpmn:boundaryEvent>
 <bpmn:boundaryEvent id="i_qx" name="Błąd zapisu" attachedToRef="i_q"><bpmn:outgoing>f_i_qx_i_errm</bpmn:outgoing><bpmn:errorEventDefinition id="i_qx_def" /></bpmn:boundaryEvent>
-<bpmn:exclusiveGateway id="i_errm"><bpmn:incoming>f_i_evx_i_errm</bpmn:incoming><bpmn:incoming>f_i_qx_i_errm</bpmn:incoming><bpmn:outgoing>f_i_errm_i_500</bpmn:outgoing></bpmn:exclusiveGateway>
+<bpmn:task id="i_rel" name="Wycofaj z pamięci"><bpmn:incoming>f_i_evx_i_rel</bpmn:incoming><bpmn:outgoing>f_i_rel_i_errm</bpmn:outgoing></bpmn:task>
+<bpmn:exclusiveGateway id="i_errm"><bpmn:incoming>f_i_rel_i_errm</bpmn:incoming><bpmn:incoming>f_i_qx_i_errm</bpmn:incoming><bpmn:outgoing>f_i_errm_i_500</bpmn:outgoing></bpmn:exclusiveGateway>
 <bpmn:endEvent id="i_500" name="500: nack"><bpmn:incoming>f_i_errm_i_500</bpmn:incoming><bpmn:messageEventDefinition id="i_500_def" /></bpmn:endEvent>
 <bpmn:exclusiveGateway id="i_ackm"><bpmn:incoming>f_i_seen_i_ackm</bpmn:incoming><bpmn:incoming>f_i_ev_i_ackm</bpmn:incoming><bpmn:incoming>f_i_q_i_ackm</bpmn:incoming><bpmn:outgoing>f_i_ackm_i_204</bpmn:outgoing></bpmn:exclusiveGateway>
 <bpmn:endEvent id="i_204" name="204: ack"><bpmn:incoming>f_i_ackm_i_204</bpmn:incoming><bpmn:messageEventDefinition id="i_204_def" /></bpmn:endEvent>
@@ -101,7 +102,8 @@
 <bpmn:sequenceFlow id="f_i_qm_i_q" sourceRef="i_qm" targetRef="i_q" />
 <bpmn:sequenceFlow id="f_i_ev_i_ackm" sourceRef="i_ev" targetRef="i_ackm" />
 <bpmn:sequenceFlow id="f_i_q_i_ackm" sourceRef="i_q" targetRef="i_ackm" />
-<bpmn:sequenceFlow id="f_i_evx_i_errm" sourceRef="i_evx" targetRef="i_errm" />
+<bpmn:sequenceFlow id="f_i_evx_i_rel" sourceRef="i_evx" targetRef="i_rel" />
+<bpmn:sequenceFlow id="f_i_rel_i_errm" sourceRef="i_rel" targetRef="i_errm" />
 <bpmn:sequenceFlow id="f_i_qx_i_errm" sourceRef="i_qx" targetRef="i_errm" />
 <bpmn:sequenceFlow id="f_i_errm_i_500" sourceRef="i_errm" targetRef="i_500" />
 <bpmn:sequenceFlow id="f_i_ackm_i_204" sourceRef="i_ackm" targetRef="i_204" />
@@ -196,8 +198,9 @@
 <bpmndi:BPMNShape id="i_q_di" bpmnElement="i_q"><dc:Bounds x="1010" y="1050" width="140" height="80" /></bpmndi:BPMNShape>
 <bpmndi:BPMNShape id="i_evx_di" bpmnElement="i_evx"><dc:Bounds x="1102" y="972" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1042" y="994" width="58" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
 <bpmndi:BPMNShape id="i_qx_di" bpmnElement="i_qx"><dc:Bounds x="1102" y="1032" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1042" y="1032" width="58" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-<bpmndi:BPMNShape id="i_errm_di" bpmnElement="i_errm" isMarkerVisible="true"><dc:Bounds x="1195" y="995" width="50" height="50" /></bpmndi:BPMNShape>
-<bpmndi:BPMNShape id="i_500_di" bpmnElement="i_500"><dc:Bounds x="1332" y="1002" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1288" y="1042" width="124" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="i_rel_di" bpmnElement="i_rel"><dc:Bounds x="1180" y="960" width="96" height="60" /></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="i_errm_di" bpmnElement="i_errm" isMarkerVisible="true"><dc:Bounds x="1290" y="965" width="50" height="50" /></bpmndi:BPMNShape>
+<bpmndi:BPMNShape id="i_500_di" bpmnElement="i_500"><dc:Bounds x="1354" y="972" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1310" y="1012" width="124" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
 <bpmndi:BPMNShape id="i_ackm_di" bpmnElement="i_ackm" isMarkerVisible="true"><dc:Bounds x="1395" y="925" width="50" height="50" /></bpmndi:BPMNShape>
 <bpmndi:BPMNShape id="i_204_di" bpmnElement="i_204"><dc:Bounds x="1522" y="932" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1478" y="972" width="124" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
 <bpmndi:BPMNShape id="i_memstore_di" bpmnElement="i_memstore"><dc:Bounds x="735" y="825" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="628" y="836" width="100" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
@@ -266,9 +269,10 @@
 <bpmndi:BPMNEdge id="f_i_qm_i_q_di" bpmnElement="f_i_qm_i_q"><di:waypoint x="925" y="1090" /><di:waypoint x="1010" y="1090" /></bpmndi:BPMNEdge>
 <bpmndi:BPMNEdge id="f_i_ev_i_ackm_di" bpmnElement="f_i_ev_i_ackm"><di:waypoint x="1150" y="950" /><di:waypoint x="1395" y="950" /></bpmndi:BPMNEdge>
 <bpmndi:BPMNEdge id="f_i_q_i_ackm_di" bpmnElement="f_i_q_i_ackm"><di:waypoint x="1150" y="1090" /><di:waypoint x="1420" y="1090" /><di:waypoint x="1420" y="975" /></bpmndi:BPMNEdge>
-<bpmndi:BPMNEdge id="f_i_evx_i_errm_di" bpmnElement="f_i_evx_i_errm"><di:waypoint x="1120" y="1008" /><di:waypoint x="1120" y="1020" /><di:waypoint x="1195" y="1020" /></bpmndi:BPMNEdge>
-<bpmndi:BPMNEdge id="f_i_qx_i_errm_di" bpmnElement="f_i_qx_i_errm"><di:waypoint x="1120" y="1032" /><di:waypoint x="1120" y="1020" /><di:waypoint x="1195" y="1020" /></bpmndi:BPMNEdge>
-<bpmndi:BPMNEdge id="f_i_errm_i_500_di" bpmnElement="f_i_errm_i_500"><di:waypoint x="1245" y="1020" /><di:waypoint x="1332" y="1020" /></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f_i_evx_i_rel_di" bpmnElement="f_i_evx_i_rel"><di:waypoint x="1138" y="990" /><di:waypoint x="1180" y="990" /></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f_i_rel_i_errm_di" bpmnElement="f_i_rel_i_errm"><di:waypoint x="1276" y="990" /><di:waypoint x="1290" y="990" /></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f_i_qx_i_errm_di" bpmnElement="f_i_qx_i_errm"><di:waypoint x="1120" y="1032" /><di:waypoint x="1120" y="1027" /><di:waypoint x="1315" y="1027" /><di:waypoint x="1315" y="1015" /></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f_i_errm_i_500_di" bpmnElement="f_i_errm_i_500"><di:waypoint x="1340" y="990" /><di:waypoint x="1354" y="990" /></bpmndi:BPMNEdge>
 <bpmndi:BPMNEdge id="f_i_ackm_i_204_di" bpmnElement="f_i_ackm_i_204"><di:waypoint x="1445" y="950" /><di:waypoint x="1522" y="950" /></bpmndi:BPMNEdge>
 <bpmndi:BPMNEdge id="da_i_memstore_i_mem_di" bpmnElement="da_i_memstore_i_mem"><di:waypoint x="760" y="875" /><di:waypoint x="760" y="910" /></bpmndi:BPMNEdge>
 <bpmndi:BPMNEdge id="da_i_ev_i_evstore_di" bpmnElement="da_i_ev_i_evstore"><di:waypoint x="1140" y="910" /><di:waypoint x="1140" y="870" /><di:waypoint x="1185" y="870" /></bpmndi:BPMNEdge>
@@ -304,7 +308,7 @@
 <bpmndi:BPMNEdge id="m_ack_di" bpmnElement="m_ack"><di:waypoint x="1170" y="540" /><di:waypoint x="1170" y="670" /><bpmndi:BPMNLabel><dc:Bounds x="1176" y="640" width="24" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
 <bpmndi:BPMNEdge id="m_push_di" bpmnElement="m_push"><di:waypoint x="250" y="740" /><di:waypoint x="250" y="932" /><bpmndi:BPMNLabel><dc:Bounds x="256" y="760" width="66" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
 <bpmndi:BPMNEdge id="m_422_di" bpmnElement="m_422"><di:waypoint x="440" y="852" /><di:waypoint x="440" y="740" /><bpmndi:BPMNLabel><dc:Bounds x="446" y="760" width="24" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-<bpmndi:BPMNEdge id="m_500_di" bpmnElement="m_500"><di:waypoint x="1350" y="1002" /><di:waypoint x="1350" y="740" /><bpmndi:BPMNLabel><dc:Bounds x="1356" y="760" width="24" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="m_500_di" bpmnElement="m_500"><di:waypoint x="1372" y="972" /><di:waypoint x="1372" y="740" /><bpmndi:BPMNLabel><dc:Bounds x="1378" y="760" width="24" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
 <bpmndi:BPMNEdge id="m_204_di" bpmnElement="m_204"><di:waypoint x="1540" y="932" /><di:waypoint x="1540" y="740" /><bpmndi:BPMNLabel><dc:Bounds x="1546" y="760" width="24" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
 </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
 </bpmn:definitions>

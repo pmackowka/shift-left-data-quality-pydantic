@@ -154,7 +154,13 @@ def create_app(sink: Sink, validator: RecordValidator | None = None) -> FastAPI:
         # są wszystkie warianty `Verdict` - nowy wariant bez gałęzi to błąd typów, nie cichy 204.
         match validator.validate(message.data):
             case Accepted(event=event):
-                sink.write_events([event])
+                try:
+                    sink.write_events([event])
+                except Exception:
+                    # Zapis padł: zdejmujemy transakcję z pamięci i oddajemy wyjątek dalej
+                    # (500), żeby ponowienie zostało zapisane, a nie uznane za powtórkę.
+                    validator.release(event)
+                    raise
                 outcome = "accepted"
             case Replayed():
                 outcome = "replayed"
