@@ -31,6 +31,7 @@ odrzucenia i oryginalną treścią.
 - [Ograniczenia i czego nie zweryfikowano](#ograniczenia-i-czego-nie-zweryfikowano)
 - [Struktura repozytorium](#struktura-repozytorium)
 - [Historia etapów](#historia-etapów)
+- [Schematy poglądowe](#schematy-poglądowe)
 
 ## Dlaczego shift-left
 
@@ -60,22 +61,11 @@ fakcie, pipeline odrzuca pojedynczy rekord z konkretnym powodem — a reszta pł
 
 ## Architektura
 
-Ścieżka streamingowa:
-
-Diagram sekwencji UML: [`uml-diagram.md`](uml-diagram.md) — walidacja, kwarantanna, powtórki, ponowienia i dead-letter.
+Diagramy: [`uml-diagram.md`](uml-diagram.md) (sekwencja UML), [`bpmn-diagram.svg`](bpmn-diagram.svg) (proces, BPMN 2.0; źródło do otwarcia w [demo.bpmn.io](https://demo.bpmn.io): [`bpmn-diagram.bpmn`](bpmn-diagram.bpmn)), [schematy poglądowe](#schematy-poglądowe) na dole.
 
 Ścieżka batchowa — ten sam kontrakt, inny transport:
 
-```mermaid
-flowchart TD
-    FILE[Plik NDJSON] --> SHA{SHA-256 pliku<br/>już załadowany?}
-    SHA -->|tak| SKIP[No-op]
-    SHA -->|nie| VAL{Walidacja rekord po rekordzie<br/>ten sam kontrakt}
-    VAL -->|poprawne, nowe| EVB[(events)]
-    VAL -->|powtórka| DROP[Pominięte]
-    VAL -->|odrzucone, w tym duplikat| QB[(quarantine)]
-    VAL --> MAN[Manifest loadu:<br/>liczby, rozkład powodów]
-```
+Schemat poglądowy: [ścieżka batchowa](#ścieżka-batchowa) na dole.
 
 **Kwarantanna czy dead-letter?** Decyduje jedno pytanie: czy ponowienie może coś zmienić
 ([ADR 0002](docs/adr/0002-quarantine-versus-dead-letter.md)).
@@ -349,23 +339,7 @@ make gen
 uv run dq-pubsub publish data/events.jsonl      # publisher z walidacją u źródła
 ```
 
-```mermaid
-flowchart LR
-    subgraph LOCAL[Stacja robocza]
-        SRC[Repozytorium:<br/>kod + Terraform]
-        BUILD[docker buildx<br/>linux/amd64]
-    end
-    subgraph GCP[Projekt GCP]
-        AR[Artifact Registry]
-        CR[Cloud Run: dq-ingest]
-        REST[Pub/Sub, BigQuery, IAM]
-    end
-    SRC -->|apply 1: deploy_service=false| REST
-    SRC -->|apply 1| AR
-    SRC --> BUILD
-    BUILD -->|docker push| AR
-    AR -->|apply 2: image_tag| CR
-```
+Schemat poglądowy: [kolejność pierwszego wdrożenia](#kolejność-pierwszego-wdrożenia) na dole.
 
 Stan Terraforma jest lokalny, bo bucket na stan nie istnieje przed pierwszym `apply`.
 Przeniesienie do GCS z wersjonowaniem opisuje komentarz w `versions.tf`.
@@ -478,3 +452,48 @@ Projekt powstawał etapami; każdy kończył się jedną działającą komendą.
 ## Licencja
 
 MIT — zobacz [LICENSE](LICENSE).
+
+## Schematy poglądowe
+
+### Streaming: po co jest każdy krok
+
+| Krok streamingu | Kto | Po co |
+| --- | --- | --- |
+| walidacja przed publikacją | producent danych | błędny rekord nie wchodzi do transportu |
+| walidacja po odbiorze | usługa ingest | drugi raz ten sam kontrakt: dane mogą przyjść spoza publishera |
+| zapis, potem 204 | usługa ingest | potwierdzenie dopiero po zapisie (ponowienie po awarii zapisu: patrz [diagram sekwencji](uml-diagram.md)) |
+| powtórka i duplikat | usługa ingest | powtórka bez duplikatu, a konflikt widać w kwarantannie |
+| ponowienie i dead-letter | Pub/Sub | ponowienia i dead-letter zamiast utraty zdarzenia |
+
+### Ścieżka batchowa
+
+```mermaid
+flowchart TD
+    FILE[Plik NDJSON] --> SHA{SHA-256 pliku<br/>już załadowany?}
+    SHA -->|tak| SKIP[No-op]
+    SHA -->|nie| VAL{Walidacja rekord po rekordzie<br/>ten sam kontrakt}
+    VAL -->|poprawne, nowe| EVB[(events)]
+    VAL -->|powtórka| DROP[Pominięte]
+    VAL -->|odrzucone, w tym duplikat| QB[(quarantine)]
+    VAL --> MAN[Manifest loadu:<br/>liczby, rozkład powodów]
+```
+
+### Kolejność pierwszego wdrożenia
+
+```mermaid
+flowchart LR
+    subgraph LOCAL[Stacja robocza]
+        SRC[Repozytorium:<br/>kod + Terraform]
+        BUILD[docker buildx<br/>linux/amd64]
+    end
+    subgraph GCP[Projekt GCP]
+        AR[Artifact Registry]
+        CR[Cloud Run: dq-ingest]
+        REST[Pub/Sub, BigQuery, IAM]
+    end
+    SRC -->|apply 1: deploy_service=false| REST
+    SRC -->|apply 1| AR
+    SRC --> BUILD
+    BUILD -->|docker push| AR
+    AR -->|apply 2: image_tag| CR
+```
