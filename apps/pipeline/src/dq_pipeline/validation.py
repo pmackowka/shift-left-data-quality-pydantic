@@ -138,6 +138,10 @@ class TransactionLedger:
         self.duplicates += 1
         return Seen.DUPLICATE
 
+    def forget(self, transaction_id: str) -> None:
+        """Wycofuje zapamiętaną transakcję, której nie udało się zapisać."""
+        self._seen.pop(transaction_id, None)
+
 
 def _decode(raw: bytes) -> str:
     # `replace` zamiast `strict`: payload z błędnym kodowaniem też musi dać się zapisać
@@ -160,6 +164,17 @@ class RecordValidator:
         self.stage = stage
         self.ledger = ledger if ledger is not None else TransactionLedger()
         self._lock = threading.Lock()
+
+    def release(self, event: PurchaseEvent) -> None:
+        """Wycofuje zdarzenie przyjęte (`Accepted`), którego zapis się nie powiódł.
+
+        `validate` zapamiętuje transakcję od razu, żeby dwa równoległe żądania nie zapisały
+        jej podwójnie. Bez wycofania ponowienie po błędzie zapisu wyglądałoby na powtórkę,
+        dostałoby ack i rekord by przepadł. Wołać tylko dla `Accepted` - przy powtórce
+        i duplikacie pamięć należy do wcześniejszego żądania.
+        """
+        with self._lock:
+            self.ledger.forget(event.transaction_id)
 
     def validate(self, raw: bytes) -> Verdict:
         try:

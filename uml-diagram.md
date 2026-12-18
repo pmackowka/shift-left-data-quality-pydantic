@@ -56,6 +56,7 @@ sequenceDiagram
                 RUN--)SUB: 204
             else awaria zapisu
                 SINK--)RUN: wyjątek
+                RUN->>RUN: wycofaj transakcję z pamięci
                 RUN--)SUB: 500
             end
         else powtórka, ta sama treść
@@ -74,11 +75,7 @@ sequenceDiagram
 
     opt odpowiedź 422 albo 500
         SUB->>RUN: ponowienie (backoff od 10 do 600 s)
-        alt przyjęte zdarzenie wraca do tej samej instancji
-            RUN--)SUB: 204 bez zapisu, rekord nie trafia do events
-        else inna instancja, restart, kwarantanna albo zła koperta
-            RUN--)SUB: wynik jak w pierwszej próbie, zależny od sinka
-        end
+        RUN--)SUB: wynik jak w pierwszej próbie, zależny od sinka
     end
     opt 5 nieudanych prób
         SUB-)DLQ: przenieś wiadomość

@@ -31,4 +31,5 @@ zapisu i bez kwarantanny. Ten sam identyfikator, inny odcisk → duplikat, kwara
 - Ta sama reguła w streamingu (ack bez zapisu) i w batchu (wiersz pomijany).
 - Sink musi zapisywać postać kanoniczną — z niej batch zasila pamięć wcześniejszymi loadami.
 - Pamięć jest per proces. Trwałą deduplikację w chmurze zapewnia BigQuery (ADR 0004).
+- Nieudany zapis w ingest wycofuje wpis z pamięci, więc ponowienie nie uchodzi za powtórkę.
 - Wersja kontraktu zostaje 0.1.0.
