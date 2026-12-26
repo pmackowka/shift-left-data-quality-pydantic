@@ -222,11 +222,11 @@ I drugi, z błędem typu w pozycji zamówienia:
 
 Pub/Sub i batch dają gwarancję „co najmniej raz", więc ten sam rekord przychodzi drugi raz
 z powodów transportowych. Pipeline pamięta odcisk treści każdej przyjętej transakcji
-(BLAKE2b z kanonicznego JSON-a po walidacji, [ADR 0003](docs/adr/0003-replay-versus-duplicate.md)):
+(BLAKE2b z kanonicznego JSON-a po walidacji, bez wersji kontraktu, [ADR 0003](docs/adr/0003-replay-versus-duplicate.md)):
 
 | Ten sam `transaction_id`… | Werdykt | Zapis |
 | --- | --- | --- |
-| …z identyczną treścią (także inaczej sformatowaną, w innej strefie czasu) | powtórka | brak — rekord już jest |
+| …z identyczną treścią (także inaczej sformatowaną, w innej strefie czasu, z kwotą `0` zamiast `0.00`) | powtórka | brak — rekord już jest |
 | …z inną treścią | duplikat | kwarantanna `duplicate_transaction` |
 
 Loader batchowy jest idempotentny na dwóch poziomach ([ADR 0005](docs/adr/0005-batch-idempotency.md)):

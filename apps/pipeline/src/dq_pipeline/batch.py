@@ -52,7 +52,7 @@ from dq_pipeline.validation import (
     Rejected,
     Replayed,
     TransactionLedger,
-    fingerprint,
+    event_fingerprint,
 )
 
 MANIFEST_FILE = "_load.json"
@@ -110,15 +110,15 @@ def file_sha256(path: Path) -> str:
 def _previous_events(loads: Path) -> Iterator[tuple[str, bytes]]:
     """Pary (transaction_id, odcisk) ze wszystkich zakończonych loadów.
 
-    Linie w `events.jsonl` są w postaci kanonicznej (`LocalJsonlSink` zapisuje
-    `model_dump_json()`), więc odcisk liczony z linii jest identyczny z odciskiem, który
-    walidator policzy dla tego samego zdarzenia - stąd brak ponownej walidacji tutaj.
+    Linie w `events.jsonl` zapisał `LocalJsonlSink` przez `model_dump_json()`, więc
+    `event_fingerprint` da z nich ten sam odcisk, który walidator policzy dla tego samego
+    zdarzenia - stąd brak ponownej walidacji tutaj.
     """
     for events in sorted(loads.glob(f"*/{EVENTS_FILE}")):
         with events.open("rb") as source:
             for raw in source:
                 line = raw.rstrip(b"\n")
-                yield json.loads(line)["transaction_id"], fingerprint(line)
+                yield json.loads(line)["transaction_id"], event_fingerprint(line)
 
 
 class _Buffer:

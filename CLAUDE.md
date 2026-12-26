@@ -171,8 +171,8 @@ w generatorze:
 - Emulator BigQuery (`goccy/bigquery-emulator`) został rozważony i odrzucony na rzecz
   lokalnego sinka JSONL + DuckDB; uzasadnienie: `docs/adr/0001-*.md`.
 - **Powtórka ≠ duplikat:** ten sam `transaction_id` z identycznym odciskiem treści
-  (BLAKE2b z `model_dump_json()`) to powtórka - bez zapisu i bez kwarantanny; z inną treścią
-  to duplikat. Pamięć żyje w `dq_pipeline.validation.TransactionLedger`, nie w kontrakcie -
+  (`event_fingerprint`: BLAKE2b z `model_dump_json()`, kwoty do 2 miejsc, bez
+  `contract_version`) to powtórka - bez zapisu i bez kwarantanny; z inną treścią to duplikat. Pamięć żyje w `dq_pipeline.validation.TransactionLedger`, nie w kontrakcie -
   `TransactionRegistry` z `dq-contracts` zostaje dla zgodności, pipeline go nie używa.
 - **Batch:** load = SHA-256 pliku, katalog `data/batch/loads/<sha16>/` publikowany jednym
   `os.replace`, manifest `_load.json` jako ostatni. `LocalJsonlSink` MUSI zapisywać postać

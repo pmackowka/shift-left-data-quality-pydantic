@@ -26,15 +26,19 @@ Dead-letter jest dla awarii przetwarzania, po których ponowienie MA szansę si�
 """
 
 import hashlib
+import json
 import threading
 from collections.abc import Iterable
 from dataclasses import dataclass
+from decimal import Decimal
 from enum import Enum
+from typing import Any, Final
 
 from pydantic import ValidationError
 
 from dq_contracts import (
     DuplicateTransactionError,
+    LineItem,
     PipelineStage,
     PurchaseEvent,
     RejectedRecord,
@@ -85,20 +89,53 @@ class Seen(Enum):
     DUPLICATE = "duplicate"
 
 
-def fingerprint(canonical_json: str | bytes) -> bytes:
-    """Odcisk treści zdarzenia w postaci kanonicznej (`PurchaseEvent.model_dump_json()`).
+# Pola kwotowe czytane z kontraktu: nowe pole `Decimal` w zdarzeniu albo pozycji wejdzie
+# do normalizacji odcisku bez zmiany w tym pliku.
+_MONEY_FIELDS: Final = frozenset(
+    name
+    for model in (PurchaseEvent, LineItem)
+    for name, field in model.model_fields.items()
+    if field.annotation is Decimal
+)
 
-    Postać kanoniczna, a nie surowe bajty z wejścia: ten sam rekord wysłany raz z czasem
-    w strefie +02:00, a raz w UTC, to po walidacji to samo zdarzenie (walidator
-    normalizuje czas do UTC) i ma ten sam odcisk. Różnica w formatowaniu nie robi
-    z powtórki duplikatu.
 
-    BLAKE2b ze 128-bitowym skrótem: szybszy od SHA-256 i z prawdopodobieństwem kolizji
-    pomijalnym przy dowolnej realnej liczbie transakcji. To nie jest zabezpieczenie
-    kryptograficzne - nikt tu nie podrabia rekordów - tylko tani identyfikator treści.
+def fingerprint(data: str | bytes) -> bytes:
+    """Skrót treści: BLAKE2b, 128 bitów.
+
+    Szybszy od SHA-256 i z prawdopodobieństwem kolizji pomijalnym przy dowolnej realnej
+    liczbie transakcji. To nie jest zabezpieczenie kryptograficzne - nikt tu nie podrabia
+    rekordów - tylko tani identyfikator treści.
     """
-    data = canonical_json.encode() if isinstance(canonical_json, str) else canonical_json
-    return hashlib.blake2b(data, digest_size=16).digest()
+    return hashlib.blake2b(
+        data.encode() if isinstance(data, str) else data, digest_size=16
+    ).digest()
+
+
+def event_fingerprint(event_json: str | bytes) -> bytes:
+    """Odcisk zdarzenia zapisanego przez `PurchaseEvent.model_dump_json()`.
+
+    Dwa zapisy tego samego zakupu muszą dać ten sam odcisk, inaczej powtórka trafi do
+    kwarantanny jako duplikat. Strefę czasu i układ JSON-a ujednolica już walidacja.
+    Tutaj dochodzą dwie rzeczy, których ona nie rusza:
+
+    - kwoty: `Decimal` pamięta liczbę zer, więc `0` i `0.00` to równe kwoty, ale różny tekst,
+    - `contract_version`: opisuje kontrakt, a nie zakup. Gdy producent jej nie przysyła,
+      wpada wartość domyślna, więc podbicie wersji zmieniałoby odcisk każdego rekordu.
+
+    Wejściem jest JSON, a nie model, bo batch liczy odciski także z linii zapisanych
+    wcześniej - bez ponownej walidacji, której starsze rekordy mogłyby już nie przejść.
+    """
+
+    def normalise_money(obj: dict[str, Any]) -> dict[str, Any]:
+        for name in _MONEY_FIELDS & obj.keys():
+            # `+ 0` usuwa znak ujemnego zera: "-0.00" to ta sama kwota co "0.00".
+            obj[name] = str(Decimal(obj[name]).quantize(Decimal("0.01")) + 0)
+        return obj
+
+    payload = json.loads(event_json, object_hook=normalise_money)
+    payload.pop("contract_version", None)
+    # sort_keys: odcisk nie zależy od kolejności pól w modelu.
+    return fingerprint(json.dumps(payload, sort_keys=True))
 
 
 class TransactionLedger:
@@ -206,7 +243,7 @@ class RecordValidator:
 
         # Odcisk liczony poza blokadą - serializacja to najdroższa część tego kroku,
         # a nie potrzebuje wyłączności.
-        digest = fingerprint(event.model_dump_json())
+        digest = event_fingerprint(event.model_dump_json())
         with self._lock:
             seen = self.ledger.classify(event.transaction_id, digest)
             # Stan zapisu odczytany pod tą samą blokadą co werdykt. Sprawdzony później
