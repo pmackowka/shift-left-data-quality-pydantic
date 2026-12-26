@@ -8,7 +8,7 @@ linii w `__init__.py`. Osobny moduł bez żadnych zależności usuwa problem u �
 
 from typing import Final
 
-CONTRACT_VERSION: Final[str] = "0.1.0"
+CONTRACT_VERSION: Final[str] = "0.2.0"
 """Wersja kontraktu w formacie SemVer.
 
 Musi być zgodna z `version` w `packages/dq-contracts/pyproject.toml` - pilnuje tego

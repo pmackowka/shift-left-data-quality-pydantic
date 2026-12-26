@@ -149,7 +149,8 @@ Każda z poniższych musi mieć test pozytywny i negatywny oraz odpowiadający j
 w generatorze:
 
 - wartość transakcji niezgodna z sumą pozycji (cross-field, `model_validator`)
-- znacznik czasu z przyszłości
+- znacznik czasu z przyszłości albo starszy niż `MAX_EVENT_AGE` (BigQuery odrzuca przy
+  streamingu dane sprzed ponad 10 lat)
 - ujemna lub zerowa cena albo ilość
 - waluta spoza dozwolonego zbioru
 - duplikat identyfikatora transakcji

@@ -48,7 +48,7 @@ def reject(payload: dict[str, Any], stage: PipelineStage = PipelineStage.INGEST)
         ("less_than_equal", "items.0.quantity", QuarantineReason.OUT_OF_RANGE),
         ("future_timestamp", "event_timestamp", QuarantineReason.FUTURE_TIMESTAMP),
         ("value_mismatch", "", QuarantineReason.VALUE_MISMATCH),
-        ("timestamp_out_of_range", "event_timestamp", QuarantineReason.OUT_OF_RANGE),
+        ("stale_timestamp", "event_timestamp", QuarantineReason.STALE_TIMESTAMP),
         # Heurystyka po kształcie nazwy - obejmuje kody typów, których nie ma w tabeli.
         ("int_type", "items.0.quantity", QuarantineReason.TYPE_MISMATCH),
         ("decimal_parsing", "value", QuarantineReason.TYPE_MISMATCH),
@@ -80,7 +80,7 @@ def test_rejected_record_keeps_payload_and_context(valid_payload: dict[str, Any]
 
     assert record.reason is QuarantineReason.VALUE_MISMATCH
     assert record.stage is PipelineStage.INGEST
-    assert record.contract_version == "0.1.0"
+    assert record.contract_version == "0.2.0"
     assert record.transaction_id == "T-2026-000123"
     assert json.loads(record.raw_payload)["value"] == "99.99"
     assert len(record.issues) == 1

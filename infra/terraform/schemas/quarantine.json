@@ -13,7 +13,7 @@
   {
     "name": "reason",
     "type": "STRING",
-    "description": "One of: malformed_payload, missing_field, unexpected_field, type_mismatch, non_positive_amount, out_of_range, unsupported_currency, future_timestamp, value_mismatch, duplicate_transaction, schema_violation",
+    "description": "One of: malformed_payload, missing_field, unexpected_field, type_mismatch, non_positive_amount, out_of_range, unsupported_currency, future_timestamp, stale_timestamp, value_mismatch, duplicate_transaction, schema_violation",
     "mode": "REQUIRED"
   },
   {

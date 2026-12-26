@@ -17,7 +17,7 @@ from pydantic_core import PydanticCustomError
 from dq_contracts.enums import Channel, Currency
 from dq_contracts.errors import (
     ERROR_FUTURE_TIMESTAMP,
-    ERROR_TIMESTAMP_OUT_OF_RANGE,
+    ERROR_STALE_TIMESTAMP,
     ERROR_VALUE_MISMATCH,
 )
 from dq_contracts.version import CONTRACT_VERSION
@@ -30,6 +30,15 @@ from dq_contracts.version import CONTRACT_VERSION
 # z ogromnym zapasem, a zegar przestawiony o strefę czasową (najczęstsza realna
 # przyczyna) rozjeżdża się o całe godziny i zostanie złapany.
 MAX_CLOCK_SKEW = timedelta(minutes=5)
+
+# Najstarsze zdarzenie, które kontrakt przyjmuje.
+#
+# Tabela `events` jest partycjonowana po czasie zdarzenia, a BigQuery odrzuca przy
+# streamingu wiersze starsze niż 10 lat. Bez tej reguły taki rekord przechodziłby walidację,
+# padał przy zapisie i krążył między ponowieniami a dead-letter jako „awaria", choć żadne
+# ponowienie go nie naprawi. 3650 dni to dwa-trzy dni mniej niż 10 lat kalendarzowych:
+# zapas na lata przestępne, żeby kontrakt był zawsze surowszy od hurtowni.
+MAX_EVENT_AGE = timedelta(days=3650)
 
 # --- typy ograniczone ------------------------------------------------------
 #
@@ -128,7 +137,8 @@ class PurchaseEvent(BaseModel):
 
     1. `value` musi się zgadzać z sumą pozycji powiększoną o wysyłkę i pomniejszoną
        o rabat (walidator spójności między polami).
-    2. `event_timestamp` nie może pochodzić z przyszłości poza tolerancją zegara.
+    2. `event_timestamp` nie może pochodzić z przyszłości poza tolerancją zegara ani być
+       starszy niż `MAX_EVENT_AGE`.
     3. Ceny i ilości muszą być dodatnie (ograniczenia typów).
     4. Waluta musi należeć do zbioru `Currency` (enum).
     5. Brak pola wymaganego lub pole nadmiarowe kończy się odrzuceniem
@@ -183,12 +193,12 @@ class PurchaseEvent(BaseModel):
 
     @field_validator("event_timestamp")
     @classmethod
-    def reject_future_timestamps(cls, value: datetime) -> datetime:
-        """Odrzuca znaczniki czasu z przyszłości i normalizuje je do UTC.
+    def timestamp_must_be_in_range(cls, value: datetime) -> datetime:
+        """Odrzuca znaczniki czasu z przyszłości i zbyt stare, resztę normalizuje do UTC.
 
         `field_validator` działa na jednym polu i nie widzi pozostałych - to jest
         cała różnica wobec `model_validator` niżej. Tutaj wystarczy, bo do oceny
-        „czy to przyszłość" potrzebny jest wyłącznie ten jeden znacznik.
+        „czy to przyszłość albo zbyt dawno" potrzebny jest wyłącznie ten jeden znacznik.
         """
         now = datetime.now(UTC)
         if value > now + MAX_CLOCK_SKEW:
@@ -201,22 +211,22 @@ class PurchaseEvent(BaseModel):
                 "Event timestamp {ts} is more than {skew} ahead of now ({now})",
                 {"ts": value.isoformat(), "skew": str(MAX_CLOCK_SKEW), "now": now.isoformat()},
             )
-        # Normalizacja do UTC dzieje się po sprawdzeniu, nie przed. Kolejność jest
-        # obojętna dla wyniku porównania (obie daty są świadome strefy), ale ważna
-        # dla komunikatu błędu: użytkownik widzi w nim znacznik w takiej postaci,
-        # w jakiej go wysłał.
-        try:
-            return value.astimezone(UTC)
-        except OverflowError as exc:
-            # Pierwszy dzień roku 1 w strefie na wschód od Greenwich to w UTC rok 0, którego
-            # datetime nie wyraża. Pydantic zamienia na ValidationError tylko ValueError,
-            # AssertionError i własne wyjątki - OverflowError przeleciałby przez walidację
-            # i zamiast kwarantanny byłaby awaria usługi.
+        if value < now - MAX_EVENT_AGE:
             raise PydanticCustomError(
-                ERROR_TIMESTAMP_OUT_OF_RANGE,
-                "Event timestamp {ts} cannot be represented in UTC",
-                {"ts": value.isoformat()},
-            ) from exc
+                ERROR_STALE_TIMESTAMP,
+                "Event timestamp {ts} is more than {max_days} days before now ({now})",
+                {
+                    "ts": value.isoformat(),
+                    "max_days": MAX_EVENT_AGE.days,
+                    "now": now.isoformat(),
+                },
+            )
+        # Normalizacja do UTC dzieje się po sprawdzeniu, nie przed, z dwóch powodów.
+        # W komunikacie błędu użytkownik widzi znacznik w takiej postaci, w jakiej go
+        # wysłał. A daty z początku roku 1 `astimezone` nie przelicza, tylko rzuca
+        # OverflowError, którego pydantic nie zamienia na błąd walidacji - reguła wyżej
+        # odrzuca je, zanim do tego dojdzie.
+        return value.astimezone(UTC)
 
     @model_validator(mode="after")
     def value_must_match_line_items(self) -> Self:

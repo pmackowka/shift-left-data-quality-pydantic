@@ -21,13 +21,13 @@ drugi błąd byłby niewidoczny, a zgodność z odpowiedzią wzorcową - przypad
 import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Any, Final
 
-from dq_contracts import PurchaseEvent, QuarantineReason
+from dq_contracts import MAX_EVENT_AGE, PurchaseEvent, QuarantineReason
 
 Payload = dict[str, Any]
 
@@ -42,6 +42,7 @@ class FaultKind(StrEnum):
 
     VALUE_MISMATCH = "value_mismatch"
     FUTURE_TIMESTAMP = "future_timestamp"
+    STALE_TIMESTAMP = "stale_timestamp"
     NON_POSITIVE_AMOUNT = "non_positive_amount"
     UNSUPPORTED_CURRENCY = "unsupported_currency"
     DUPLICATE_TRANSACTION = "duplicate_transaction"
@@ -103,6 +104,15 @@ def _future_timestamp(payload: Payload, ctx: FaultContext) -> None:
     # parametrem generatora, a nie ukrytym `now()`.
     shift = timedelta(hours=ctx.rng.randint(1, 14), minutes=ctx.rng.randint(0, 59))
     payload["event_timestamp"] = (ctx.reference_time + shift).isoformat()
+
+
+def _stale_timestamp(payload: Payload, ctx: FaultContext) -> None:
+    # Dwie realne przyczyny: zero zamiast czasu (początek epoki uniksowej, rok 1970) i data
+    # przepisana z archiwum. Dzień zapasu za granicą sprawia, że wynik nie zależy od tego,
+    # ile minut minęło między wygenerowaniem pliku a walidacją.
+    archived = ctx.reference_time - MAX_EVENT_AGE - timedelta(days=ctx.rng.randint(1, 3650))
+    epoch = datetime(1970, 1, 1, tzinfo=UTC)
+    payload["event_timestamp"] = ctx.rng.choice((epoch, archived)).isoformat()
 
 
 def _non_positive_amount(payload: Payload, ctx: FaultContext) -> None:
@@ -184,6 +194,11 @@ FAULT_CATALOG: Final[Mapping[FaultKind, FaultSpec]] = MappingProxyType(
             _future_timestamp,
             QuarantineReason.FUTURE_TIMESTAMP,
             "event timestamp shifted 1-14 hours into the future",
+        ),
+        FaultKind.STALE_TIMESTAMP: FaultSpec(
+            _stale_timestamp,
+            QuarantineReason.STALE_TIMESTAMP,
+            "event timestamp older than the contract's maximum event age",
         ),
         FaultKind.NON_POSITIVE_AMOUNT: FaultSpec(
             _non_positive_amount,

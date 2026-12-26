@@ -88,6 +88,9 @@ class QuarantineReason(StrEnum):
     FUTURE_TIMESTAMP = "future_timestamp"
     """Znacznik czasu z przyszłości - zwykle zepsuty zegar albo podmieniona strefa."""
 
+    STALE_TIMESTAMP = "stale_timestamp"
+    """Znacznik czasu starszy niż dopuszcza hurtownia - zwykle zero zamiast daty (rok 1970)."""
+
     VALUE_MISMATCH = "value_mismatch"
     """Wartość transakcji nie zgadza się z sumą pozycji."""
 

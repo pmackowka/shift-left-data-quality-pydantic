@@ -26,7 +26,13 @@ w hurtowni widać, które reguły obowiązywały przy przyjęciu rekordu.
 from dq_contracts.dedup import TransactionRegistry
 from dq_contracts.enums import Channel, Currency, PipelineStage, QuarantineReason
 from dq_contracts.errors import BusinessRuleError, DuplicateTransactionError
-from dq_contracts.events import MAX_CLOCK_SKEW, LineItem, PurchaseEvent, TrafficSource
+from dq_contracts.events import (
+    MAX_CLOCK_SKEW,
+    MAX_EVENT_AGE,
+    LineItem,
+    PurchaseEvent,
+    TrafficSource,
+)
 from dq_contracts.quarantine import (
     RejectedRecord,
     ValidationIssue,
@@ -45,6 +51,7 @@ __version__ = CONTRACT_VERSION
 __all__ = [
     "CONTRACT_VERSION",
     "MAX_CLOCK_SKEW",
+    "MAX_EVENT_AGE",
     "BusinessRuleError",
     "Channel",
     "Currency",
