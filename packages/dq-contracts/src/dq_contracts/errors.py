@@ -28,6 +28,7 @@ from dq_contracts.enums import QuarantineReason
 # poprawić literówkę - i mapowanie po tekście pada w dniu, w którym ktoś to zrobi.
 ERROR_FUTURE_TIMESTAMP = "future_timestamp"
 ERROR_VALUE_MISMATCH = "value_mismatch"
+ERROR_TIMESTAMP_OUT_OF_RANGE = "timestamp_out_of_range"
 
 
 class BusinessRuleError(Exception):

@@ -7,7 +7,7 @@ pydantic pilnuje dwóch pipeline'ów naraz — streamingowego (Pub/Sub → Cloud
 i batchowego — a rekord, który kontraktu nie spełnia, trafia do kwarantanny z powodem
 odrzucenia i oryginalną treścią.
 
-> **Status:** wszystkie 7 etapów gotowe. 220 testów, 100% pokrycia; streaming, batch
+> **Status:** wszystkie 7 etapów gotowe. 229 testów, 100% pokrycia; streaming, batch
 > i Terraform sprawdzane w CI przy każdym pull requeście.
 > **Demo na GCP: niewykonane.** Infrastruktura jest kompletnym, zwalidowanym kodem
 > Terraforma, ale świadomie nie została uruchomiona — nie istnieje projekt GCP ani wdrożona
@@ -77,6 +77,7 @@ Schemat poglądowy: [ścieżka batchowa](#ścieżka-batchowa) na dole.
 | rekord łamie kontrakt albo nie jest JSON-em | 204 (ack) | `quarantine` z powodem |
 | koperta niezgodna z formatem push | 422 (nack) | ponowienie → dead-letter |
 | awaria zapisu (BigQuery niedostępne) | 500 (nack) | ponowienie → dead-letter → redrive |
+| powtórka, gdy pierwszy zapis jeszcze trwa | 503 (nack) | ponowienie → ack albo zapis, zależnie od wyniku pierwszego |
 
 Błąd danych dostaje ack, bo ponowienie tych samych bajtów da ten sam werdykt. Na dead-letter
 leżą zwykle **poprawne** zdarzenia po awarii technicznej, dlatego wracają przez redrive,
@@ -221,11 +222,11 @@ I drugi, z błędem typu w pozycji zamówienia:
 
 Pub/Sub i batch dają gwarancję „co najmniej raz", więc ten sam rekord przychodzi drugi raz
 z powodów transportowych. Pipeline pamięta odcisk treści każdej przyjętej transakcji
-(BLAKE2b z kanonicznego JSON-a po walidacji, [ADR 0003](docs/adr/0003-replay-versus-duplicate.md)):
+(BLAKE2b z kanonicznego JSON-a po walidacji, bez wersji kontraktu, [ADR 0003](docs/adr/0003-replay-versus-duplicate.md)):
 
 | Ten sam `transaction_id`… | Werdykt | Zapis |
 | --- | --- | --- |
-| …z identyczną treścią (także inaczej sformatowaną, w innej strefie czasu) | powtórka | brak — rekord już jest |
+| …z identyczną treścią (także inaczej sformatowaną, w innej strefie czasu, z kwotą `0` zamiast `0.00`) | powtórka | brak — rekord już jest |
 | …z inną treścią | duplikat | kwarantanna `duplicate_transaction` |
 
 Loader batchowy jest idempotentny na dwóch poziomach ([ADR 0005](docs/adr/0005-batch-idempotency.md)):

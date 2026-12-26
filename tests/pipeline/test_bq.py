@@ -46,7 +46,7 @@ def test_sink_satisfies_the_protocol() -> None:
     assert sink is not None
 
 
-def test_event_row_keeps_decimal_precision_and_uses_transaction_id(valid_line: bytes) -> None:
+def test_event_row_keeps_decimal_precision(valid_line: bytes) -> None:
     table = FakeTable()
     event = _event(valid_line)
 
@@ -54,13 +54,27 @@ def test_event_row_keeps_decimal_precision_and_uses_transaction_id(valid_line: b
 
     name, rows, row_ids = table.calls[0]
     assert name == "p1.dq.events"
-    assert row_ids == [event.transaction_id]
+    assert len(row_ids) == 1
     # Kwota jako tekst - BigQuery wczyta NUMERIC bez przejścia przez float.
     assert rows[0]["value"] == str(event.value)
     assert Decimal(rows[0]["value"]) == event.value
     assert isinstance(rows[0]["items"], list)
     # Wiersz da się zserializować do JSON-a - tak wysyła go klient.
     json.dumps(rows[0])
+
+
+def test_event_row_id_separates_replays_from_conflicting_records(
+    valid_line: bytes, conflicting_line: bytes
+) -> None:
+    """Powtórka ma ten sam insertId, inna treść z tym samym transaction_id - inny."""
+    table = FakeTable()
+    sink = BigQuerySink(table, project="p", dataset="dq")
+
+    for line in (valid_line, valid_line, conflicting_line):
+        sink.write_events([_event(line)])
+
+    ids = [call[2][0] for call in table.calls]
+    assert ids[0] == ids[1] != ids[2]
 
 
 def test_quarantine_row_id_is_stable_for_the_same_message() -> None:

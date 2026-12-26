@@ -48,6 +48,7 @@ def reject(payload: dict[str, Any], stage: PipelineStage = PipelineStage.INGEST)
         ("less_than_equal", "items.0.quantity", QuarantineReason.OUT_OF_RANGE),
         ("future_timestamp", "event_timestamp", QuarantineReason.FUTURE_TIMESTAMP),
         ("value_mismatch", "", QuarantineReason.VALUE_MISMATCH),
+        ("timestamp_out_of_range", "event_timestamp", QuarantineReason.OUT_OF_RANGE),
         # Heurystyka po kształcie nazwy - obejmuje kody typów, których nie ma w tabeli.
         ("int_type", "items.0.quantity", QuarantineReason.TYPE_MISMATCH),
         ("decimal_parsing", "value", QuarantineReason.TYPE_MISMATCH),
@@ -216,3 +217,17 @@ def test_priority_fallback_for_unknown_reason_set() -> None:
     from dq_contracts.quarantine import _highest_priority
 
     assert _highest_priority(set()) is QuarantineReason.SCHEMA_VIOLATION
+
+
+def test_very_long_unknown_field_name_still_reaches_quarantine(
+    valid_payload: dict[str, Any],
+) -> None:
+    """Nazwę pola nadmiarowego wybiera producent - jej długość nie może wywrócić kwarantanny."""
+    name = "x" * 5000
+    valid_payload[name] = 1
+
+    record = reject(valid_payload)
+
+    assert record.reason is QuarantineReason.UNEXPECTED_FIELD
+    assert record.issues[0].field_path == name[:200]
+    assert name in record.raw_payload

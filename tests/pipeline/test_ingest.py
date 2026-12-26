@@ -2,7 +2,9 @@
 
 import base64
 import json
+import threading
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -154,6 +156,37 @@ def test_retry_after_failed_write_stores_the_event(sink_dir: Path, valid_line: b
     retry = client.post("/", json=envelope(valid_line))
 
     assert (first.status_code, retry.status_code) == (500, 204)
+    assert len(_lines(sink_dir / EVENTS_FILE)) == 1
+
+
+@pytest.mark.parametrize("write_fails", [True, False])
+def test_redelivery_during_a_pending_write_is_nacked(
+    sink_dir: Path, valid_line: bytes, write_fails: bool
+) -> None:
+    """Kopia, która przyszła w trakcie zapisu, dostaje nack - ten zapis może jeszcze paść."""
+    started, finish = threading.Event(), threading.Event()
+
+    class SlowOnceSink(LocalJsonlSink):
+        def write_events(self, events: Sequence[PurchaseEvent]) -> None:
+            if not started.is_set():
+                started.set()
+                assert finish.wait(5)
+                if write_fails:
+                    raise OSError("sink unavailable")
+            super().write_events(events)
+
+    client = TestClient(create_app(SlowOnceSink(sink_dir)), raise_server_exceptions=False)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(client.post, "/", json=envelope(valid_line))
+        assert started.wait(5)
+        during = client.post("/", json=envelope(valid_line))
+        finish.set()
+        first_status = first.result().status_code
+    after = client.post("/", json=envelope(valid_line))
+
+    assert during.status_code == 503
+    assert first_status == (500 if write_fails else 204)
+    assert after.status_code == 204
     assert len(_lines(sink_dir / EVENTS_FILE)) == 1
 
 

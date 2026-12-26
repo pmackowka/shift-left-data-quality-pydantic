@@ -3,6 +3,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 
@@ -14,7 +15,7 @@ from dq_pipeline.validation import (
     Rejected,
     Replayed,
     TransactionLedger,
-    fingerprint,
+    event_fingerprint,
 )
 
 
@@ -92,6 +93,27 @@ def test_replay_is_recognised_despite_different_formatting(valid_line: bytes) ->
     assert isinstance(validator.validate(reformatted), Replayed)
 
 
+def test_replay_is_recognised_despite_different_money_notation(valid_line: bytes) -> None:
+    """`0`, `0.0`, `-0.00` i `0.00` to ta sama kwota, choć `Decimal` pamięta zapis."""
+    payload = json.loads(valid_line)
+    items_total = sum(Decimal(i["price"]) * i["quantity"] for i in payload["items"])
+    payload |= {"shipping": "0.00", "discount": "0.00", "value": str(items_total)}
+    rewritten = payload | {"shipping": "0", "discount": "-0.0", "value": float(items_total)}
+
+    validator = RecordValidator(PipelineStage.BATCH)
+    assert isinstance(validator.validate(json.dumps(payload).encode()), Accepted)
+    assert isinstance(validator.validate(json.dumps(rewritten).encode()), Replayed)
+
+
+def test_replay_is_recognised_after_contract_version_bump(valid_line: bytes) -> None:
+    """Wersja kontraktu nie jest treścią zakupu - jej zmiana nie robi z powtórki duplikatu."""
+    bumped = json.loads(valid_line) | {"contract_version": "9.0.0"}
+
+    validator = RecordValidator(PipelineStage.BATCH)
+    assert isinstance(validator.validate(valid_line), Accepted)
+    assert isinstance(validator.validate(json.dumps(bumped).encode()), Replayed)
+
+
 def test_seeded_ledger_remembers_earlier_runs(valid_line: bytes, conflicting_line: bytes) -> None:
     """Pamięć zasilona z poprzedniego przebiegu: powtórka pominięta, konflikt odrzucony."""
     first = RecordValidator(PipelineStage.BATCH)
@@ -99,7 +121,9 @@ def test_seeded_ledger_remembers_earlier_runs(valid_line: bytes, conflicting_lin
     assert isinstance(accepted, Accepted)
 
     ledger = TransactionLedger()
-    ledger.seed([(accepted.event.transaction_id, fingerprint(accepted.event.model_dump_json()))])
+    ledger.seed(
+        [(accepted.event.transaction_id, event_fingerprint(accepted.event.model_dump_json()))]
+    )
     second = RecordValidator(PipelineStage.BATCH, ledger)
 
     assert len(ledger) == 1

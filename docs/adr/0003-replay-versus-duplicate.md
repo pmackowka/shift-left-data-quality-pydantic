@@ -23,7 +23,8 @@ każde takie ponowienie lądowało w kwarantannie jako `duplicate_transaction`.
 ## Decyzja
 
 `TransactionLedger` w `dq_pipeline.validation`: `transaction_id` → BLAKE2b (128 bit)
-z `model_dump_json()` po walidacji. Ten sam identyfikator i odcisk → powtórka, pomijana bez
+z `model_dump_json()` po walidacji, z kwotami sprowadzonymi do dwóch miejsc i bez
+`contract_version`. Ten sam identyfikator i odcisk → powtórka, pomijana bez
 zapisu i bez kwarantanny. Ten sam identyfikator, inny odcisk → duplikat, kwarantanna.
 
 ## Konsekwencje
@@ -32,4 +33,7 @@ zapisu i bez kwarantanny. Ten sam identyfikator, inny odcisk → duplikat, kwara
 - Sink musi zapisywać postać kanoniczną — z niej batch zasila pamięć wcześniejszymi loadami.
 - Pamięć jest per proces. Trwałą deduplikację w chmurze zapewnia BigQuery (ADR 0004).
 - Nieudany zapis w ingest wycofuje wpis z pamięci, więc ponowienie nie uchodzi za powtórkę.
+- Powtórka w trakcie pierwszego zapisu dostaje 503 (nack): ack przed końcem zapisu zgubiłby
+  rekord, gdyby zapis padł.
+- Zapis kwoty (`0` i `0.00`) ani podbicie `contract_version` nie robią z powtórki duplikatu.
 - Wersja kontraktu zostaje 0.1.0.

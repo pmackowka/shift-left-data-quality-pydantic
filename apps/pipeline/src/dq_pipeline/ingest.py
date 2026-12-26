@@ -11,6 +11,7 @@ jaki kod zwróci:
 | powtórka rekordu już przyjętego         | 204  | ack - nic do zapisania, zapis już jest |
 | koperta niezgodna z formatem push       | 422  | nack - ponowienie, potem dead-letter |
 | awaria zapisu (sink)                    | 500  | nack - ponowienie, potem dead-letter |
+| powtórka, gdy pierwszy zapis trwa       | 503  | nack - ponowienie zastanie wynik     |
 
 Najważniejszy jest drugi wiersz. Rekord łamiący kontrakt dostaje ack, bo ponowne
 dostarczenie tych samych bajtów da ten sam werdykt - retry tylko zapchałby kolejkę.
@@ -152,7 +153,7 @@ def create_app(sink: Sink, validator: RecordValidator | None = None) -> FastAPI:
         message = envelope.message
         # `match` po typie werdyktu z `assert_never` na końcu: mypy sprawdza, że obsłużone
         # są wszystkie warianty `Verdict` - nowy wariant bez gałęzi to błąd typów, nie cichy 204.
-        match validator.validate(message.data):
+        match validator.validate(message.data, track_write=True):
             case Accepted(event=event):
                 try:
                     sink.write_events([event])
@@ -161,7 +162,13 @@ def create_app(sink: Sink, validator: RecordValidator | None = None) -> FastAPI:
                     # (500), żeby ponowienie zostało zapisane, a nie uznane za powtórkę.
                     validator.release(event)
                     raise
+                validator.confirm(event)
                 outcome = "accepted"
+            case Replayed(write_pending=True):
+                # Pierwszy egzemplarz jest w trakcie zapisu, który może paść. Ack dla tej
+                # kopii zdjąłby wiadomość z subskrypcji i nie byłoby już czego ponowić.
+                logger.info("message %s write in progress, retry later", message.message_id)
+                return Response(status_code=status.HTTP_503_SERVICE_UNAVAILABLE)
             case Replayed():
                 outcome = "replayed"
             case Rejected(record=record):
