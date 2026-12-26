@@ -122,7 +122,7 @@ jobs:
         run: terraform fmt -check -recursive
 
       - name: Init without backend
-        run: terraform init -backend=false -input=false
+        run: terraform init -backend=false -input=false -lockfile=readonly
 
       - name: Validate
         run: terraform validate

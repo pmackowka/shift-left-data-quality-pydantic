@@ -39,11 +39,13 @@ resource "google_project" "this" {
 # nie widzi tej zależności sam - zasób odwołuje się do projektu, nie do API.
 resource "google_project_service" "apis" {
   for_each = toset([
-    "artifactregistry.googleapis.com", # rejestr obrazów Dockera
-    "bigquery.googleapis.com",         # hurtownia: events, quarantine
-    "iam.googleapis.com",              # konta usług
-    "pubsub.googleapis.com",           # temat, subskrypcja push, dead-letter
-    "run.googleapis.com",              # usługa ingest
+    "artifactregistry.googleapis.com",     # rejestr obrazów Dockera
+    "bigquery.googleapis.com",             # hurtownia: events, quarantine
+    "cloudresourcemanager.googleapis.com", # role na poziomie projektu (iam.tf)
+    "iam.googleapis.com",                  # konta usług
+    "pubsub.googleapis.com",               # temat, subskrypcja push, dead-letter
+    "run.googleapis.com",                  # usługa ingest
+    "workloadidentity.googleapis.com",     # utworzenie agenta usługi Pub/Sub (iam.tf)
   ])
 
   project = google_project.this.project_id

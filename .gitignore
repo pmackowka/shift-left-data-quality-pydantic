@@ -25,9 +25,9 @@ htmlcov/
 # zapisuje atrybuty zasobów OTWARTYM TEKSTEM - łącznie z tym, co w konfiguracji
 # było oznaczone jako `sensitive`. Stan nigdy nie trafia do gita; w prawdziwym
 # projekcie idzie do zdalnego backendu (bucket GCS z włączonym wersjonowaniem).
-# .terraform/ to pobrane pluginy providerów, kilkaset MB na dysku.
+# .terraform/ to pobrane pluginy providerów, kilkaset MB na dysku. Plik
+# .terraform.lock.hcl JEST w repo: jak uv.lock przypina dokładną wersję i sumy kontrolne.
 .terraform/
-.terraform.lock.hcl
 *.tfstate
 *.tfstate.*
 # Pliki *.tfvars zawierają wartości zmiennych: identyfikator projektu, numer
