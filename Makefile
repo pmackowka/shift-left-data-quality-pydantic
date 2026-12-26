@@ -146,9 +146,12 @@ tf-validate: ## Walidacja Terraforma bez konta GCP (fmt, init -backend=false, va
 # Teardown: usuwa projekt GCP razem z zawartością (deletion_policy = "DELETE").
 # W tym repozytorium nigdy nie uruchomiony - infrastruktura nie istnieje. Wymaga ADC
 # (`gcloud auth application-default login`) i terraform.tfvars obok kodu.
+# `init` w tym samym kontenerze: `apply` robiony Terraformem na Macu pobrał provider dla
+# macOS, a kontener potrzebuje linuksowego. Gdy provider już jest, init trwa sekundy.
 destroy: ## Usuwa całą infrastrukturę demo (wymaga poświadczeń GCP; tu nieuruchamiane)
 	docker run --rm -it -v $(CURDIR)/infra/terraform:/tf -w /tf \
-		-v $(HOME)/.config/gcloud:/root/.config/gcloud:ro $(TF_IMAGE) destroy -var-file=terraform.tfvars
+		-v $(HOME)/.config/gcloud:/root/.config/gcloud:ro --entrypoint sh $(TF_IMAGE) \
+		-c "terraform init -input=false && terraform destroy -var-file=terraform.tfvars"
 
 # -prune zatrzymuje schodzenie w głąb usuwanego katalogu, a `+` grupuje ścieżki
 # w jedno wywołanie rm zamiast jednego wywołania na każdy katalog.
