@@ -77,6 +77,7 @@ Schemat poglądowy: [ścieżka batchowa](#ścieżka-batchowa) na dole.
 | rekord łamie kontrakt albo nie jest JSON-em | 204 (ack) | `quarantine` z powodem |
 | koperta niezgodna z formatem push | 422 (nack) | ponowienie → dead-letter |
 | awaria zapisu (BigQuery niedostępne) | 500 (nack) | ponowienie → dead-letter → redrive |
+| powtórka, gdy pierwszy zapis jeszcze trwa | 503 (nack) | ponowienie → ack albo zapis, zależnie od wyniku pierwszego |
 
 Błąd danych dostaje ack, bo ponowienie tych samych bajtów da ten sam werdykt. Na dead-letter
 leżą zwykle **poprawne** zdarzenia po awarii technicznej, dlatego wracają przez redrive,

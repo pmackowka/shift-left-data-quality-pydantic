@@ -57,9 +57,14 @@ class Accepted:
 
 @dataclass(frozen=True, slots=True)
 class Replayed:
-    """Powtórka rekordu już przyjętego - poprawna, ale nie do ponownego zapisu."""
+    """Powtórka rekordu już przyjętego - poprawna, ale nie do ponownego zapisu.
+
+    `write_pending` mówi, że pierwszy egzemplarz jest dopiero zapisywany (`validate` z
+    `track_write=True`) i zapis może jeszcze paść - takiej powtórki nie wolno potwierdzić.
+    """
 
     event: PurchaseEvent
+    write_pending: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +169,13 @@ class RecordValidator:
         self.stage = stage
         self.ledger = ledger if ledger is not None else TransactionLedger()
         self._lock = threading.Lock()
+        # Transakcje przyjęte, których zapis jeszcze trwa - tylko dla `track_write=True`.
+        self._pending: set[str] = set()
+
+    def confirm(self, event: PurchaseEvent) -> None:
+        """Oznacza zapis zdarzenia (`Accepted`) jako zakończony - powtórki dostaną ack."""
+        with self._lock:
+            self._pending.discard(event.transaction_id)
 
     def release(self, event: PurchaseEvent) -> None:
         """Wycofuje zdarzenie przyjęte (`Accepted`), którego zapis się nie powiódł.
@@ -174,9 +186,16 @@ class RecordValidator:
         i duplikacie pamięć należy do wcześniejszego żądania.
         """
         with self._lock:
+            self._pending.discard(event.transaction_id)
             self.ledger.forget(event.transaction_id)
 
-    def validate(self, raw: bytes) -> Verdict:
+    def validate(self, raw: bytes, *, track_write: bool = False) -> Verdict:
+        """Werdykt dla jednej wiadomości.
+
+        `track_write=True` zobowiązuje wołającego do zakończenia każdego `Accepted` przez
+        `confirm` albo `release`. Potrzebuje tego ingest, bo potwierdza pojedyncze
+        wiadomości. Batch i publisher nie: tam awaria przerywa cały przebieg.
+        """
         try:
             event = PurchaseEvent.model_validate_json(raw)
         except ValidationError as exc:
@@ -190,9 +209,14 @@ class RecordValidator:
         digest = fingerprint(event.model_dump_json())
         with self._lock:
             seen = self.ledger.classify(event.transaction_id, digest)
+            # Stan zapisu odczytany pod tą samą blokadą co werdykt. Sprawdzony później
+            # mógłby trafić już po `release` i powtórka utraconego zapisu dostałaby ack.
+            write_pending = event.transaction_id in self._pending
+            if seen is Seen.NEW and track_write:
+                self._pending.add(event.transaction_id)
         if seen is Seen.NEW:
             return Accepted(event)
         if seen is Seen.REPLAY:
-            return Replayed(event)
+            return Replayed(event, write_pending)
         error = DuplicateTransactionError(event.transaction_id)
         return Rejected(to_rejected_record_from_business_error(_decode(raw), error, self.stage))

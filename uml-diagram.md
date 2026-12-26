@@ -59,6 +59,8 @@ sequenceDiagram
                 RUN->>RUN: wycofaj transakcję z pamięci
                 RUN--)SUB: 500
             end
+        else powtórka, a pierwszy zapis jeszcze trwa
+            RUN--)SUB: 503
         else powtórka, ta sama treść
             RUN--)SUB: 204 bez zapisu
         else błąd kontraktu, zły JSON albo duplikat
@@ -73,7 +75,7 @@ sequenceDiagram
         end
     end
 
-    opt odpowiedź 422 albo 500
+    opt odpowiedź 422, 500 albo 503
         SUB->>RUN: ponowienie (backoff od 10 do 600 s)
         RUN--)SUB: wynik jak w pierwszej próbie, zależny od sinka
     end

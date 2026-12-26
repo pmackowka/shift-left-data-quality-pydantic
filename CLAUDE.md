@@ -188,7 +188,9 @@ w generatorze:
   sinka = 5xx/nack → retry → dead-letter → redrive na temat, NIE do kwarantanny. Nie
   przywracaj starej wersji z README („zły JSON na dead-letter, dead-letter do kwarantanny").
   Gdy zapis przyjętego zdarzenia padnie, ingest woła `RecordValidator.release` - inaczej
-  ponowienie byłoby uznane za powtórkę i rekord by przepadł.
+  ponowienie byłoby uznane za powtórkę i rekord by przepadł. Powtórka, która przyszła w trakcie
+  pierwszego zapisu (`Replayed.write_pending`), dostaje 503/nack - ack zgubiłby rekord, gdyby
+  ten zapis padł. Po udanym zapisie ingest woła `RecordValidator.confirm`.
 - **Emulator Pub/Sub nie przenosi serii wiadomości na dead-letter:** po ~3 nieudanych
   rundach push staje (sprawdzone: odmowa połączenia i HTTP 500, świeża instancja;
   pojedyncza wiadomość przechodzi). Scenariusz redrive kładzie wiadomości na DLQ wprost.
