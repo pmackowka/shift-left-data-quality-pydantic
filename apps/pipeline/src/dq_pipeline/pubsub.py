@@ -143,44 +143,12 @@ class DeadLetter:
     attributes: Mapping[str, str]
 
 
-def collect_dead_letters(
-    pull: Callable[[], Sequence[DeadLetter]],
-    *,
-    expected: int = 0,
-    timeout_s: float = 60.0,
-    clock: Callable[[], float] = time.monotonic,
-) -> list[DeadLetter]:
-    """Pobiera wiadomości z dead-letter BEZ potwierdzania ich.
-
-    `expected` mówi, ile wiadomości ma się pojawić. Wiadomość trafia na dead-letter
-    dopiero po wyczerpaniu prób, więc pusta odpowiedź z `pull` nie znaczy jeszcze, że
-    wszystkie już tam są - stąd czekanie do `timeout_s`. Przy `expected=0` zbieramy to,
-    co jest, do pierwszej pustej odpowiedzi.
-
-    Pobrane, a niepotwierdzone wiadomości są „wypożyczone" na czas `ack_deadline`
-    subskrypcji. Jeśli redrive padnie przed potwierdzeniem, po tym czasie wrócą na
-    dead-letter same - nic nie ginie.
-    """
-    deadline = clock() + timeout_s
-    collected: list[DeadLetter] = []
-    while True:
-        batch = pull()
-        collected.extend(batch)
-        if batch:
-            continue
-        if len(collected) >= expected:
-            return collected
-        if clock() > deadline:
-            msg = f"collected {len(collected)} of {expected} expected dead letters before timeout"
-            raise TimeoutError(msg)
-
-
 def republish(
     items: Sequence[DeadLetter],
     send: Send,
     ack: Callable[[Sequence[str]], None],
 ) -> int:
-    """Publikuje zebrane wiadomości na temat główny, a dopiero potem je potwierdza.
+    """Publikuje jedną partię na temat główny, a dopiero potem ją potwierdza.
 
     Kolejność kroków to cała gwarancja niezawodności: najpierw publikacja i czekanie na
     jej potwierdzenie, dopiero potem ack na dead-letter. Odwrotnie - przy awarii między
@@ -193,9 +161,44 @@ def republish(
     results = [send(item.data, {**item.attributes, "redriven": "true"}) for item in items]
     for result in results:
         result.result(timeout=_PUBLISH_TIMEOUT_S)
-    if items:
-        ack([item.ack_id for item in items])
+    ack([item.ack_id for item in items])
     return len(items)
+
+
+def redrive(
+    pull: Callable[[], Sequence[DeadLetter]],
+    send: Send,
+    ack: Callable[[Sequence[str]], None],
+    *,
+    expected: int = 0,
+    timeout_s: float = 60.0,
+    clock: Callable[[], float] = time.monotonic,
+) -> int:
+    """Przenosi wiadomości z dead-letter na temat główny, partia po partii.
+
+    Każda partia jest publikowana i potwierdzana przed pobraniem następnej. Pobrane,
+    a niepotwierdzone wiadomości są tylko „wypożyczone" na czas `ack_deadline` subskrypcji:
+    przy dużej kolejce zbieranej w całości pierwsze partie wracałyby na dead-letter, zanim
+    doszłoby do publikacji, i pętla dostawałaby je w kółko.
+
+    `expected` mówi, ile wiadomości ma się pojawić. Wiadomość trafia na dead-letter
+    dopiero po wyczerpaniu prób, więc pusta odpowiedź z `pull` nie znaczy jeszcze, że
+    wszystkie już tam są - stąd czekanie. `timeout_s` liczy się od ostatniej przeniesionej
+    partii, więc ogranicza czekanie na brakujące wiadomości, a nie czas pracy z długą
+    kolejką. Przy `expected=0` kończymy na pierwszej pustej odpowiedzi.
+    """
+    moved = 0
+    deadline = clock() + timeout_s
+    while True:
+        batch = pull()
+        if batch:
+            moved += republish(batch, send, ack)
+            deadline = clock() + timeout_s
+        elif moved >= expected:
+            return moved
+        elif clock() > deadline:
+            msg = f"redrove {moved} of {expected} expected dead letters before timeout"
+            raise TimeoutError(msg)
 
 
 # --- adaptery klienta Google i CLI ---------------------------------------------
@@ -249,8 +252,8 @@ def ensure_topology(
             request={
                 "name": topology.subscription_path(topology.dead_letter_subscription),
                 "topic": dead_letter_topic,
-                # Redrive najpierw zbiera wiadomości, potem je publikuje. Minuta daje
-                # zapas na ten odstęp, zanim niepotwierdzone wiadomości wrócą do kolejki.
+                # Czas na publikację i potwierdzenie jednej partii redrive, zanim jej
+                # wiadomości wrócą do kolejki. Na publikację czekamy najwyżej 30 s.
                 "ack_deadline_seconds": 60,
             }
         ),
@@ -359,7 +362,8 @@ def main(argv: Sequence[str] | None = None) -> int:  # pragma: no cover - styk z
         pull, ack = google_dead_letters(
             topology.subscription_path(topology.dead_letter_subscription)
         )
-        items = collect_dead_letters(pull, expected=args.expected, timeout_s=args.timeout)
-        moved = republish(items, google_send(topic_path), ack)
+        moved = redrive(
+            pull, google_send(topic_path), ack, expected=args.expected, timeout_s=args.timeout
+        )
         print(f"dq-pubsub: redrove {moved} messages", file=sys.stderr)
     return 0

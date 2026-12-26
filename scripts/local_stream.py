@@ -36,12 +36,11 @@ from dq_datagen import FAULT_CATALOG, GeneratedRecord, GeneratorConfig, generate
 from dq_pipeline.files import read_ndjson
 from dq_pipeline.pubsub import (
     Topology,
-    collect_dead_letters,
     ensure_topology,
     google_dead_letters,
     google_send,
     publish_lines,
-    republish,
+    redrive,
 )
 from dq_pipeline.report import build_report, format_report
 from dq_pipeline.sinks import LocalJsonlSink
@@ -132,9 +131,7 @@ def main() -> int:
         sink=source_sink,
     )
     pull, ack = google_dead_letters(topology.subscription_path(topology.dead_letter_subscription))
-    dead = collect_dead_letters(pull, expected=third.published, timeout_s=30)
-    print(f"{len(dead)} messages waiting on {topology.dead_letter_topic}")
-    moved = republish(dead, send, ack)
+    moved = redrive(pull, send, ack, expected=third.published, timeout_s=30)
     print(f"redrove {moved} messages back to {topology.topic}")
     total = in_flight + third.published
     wait_for(lambda: ingest_line_count() >= total, f"ingest to settle {total} messages")

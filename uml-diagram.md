@@ -86,18 +86,18 @@ sequenceDiagram
     Note over O,REP: Etap 3: redrive po usunięciu awarii
 
     O->>RD: dq-pubsub redrive (opcje expected, timeout)
-    loop do pustej odpowiedzi przy komplecie wiadomości albo do limitu czasu
-        RD->>DLQ: pull bez ack
+    loop do pustej odpowiedzi przy komplecie wiadomości albo do limitu czasu bez nowych
+        RD->>DLQ: pull, jedna partia
         DLQ--)RD: wiadomości albo pusto
+        opt partia niepusta
+            RD-)T: publikacja z atrybutem redriven = true
+            T-)RD: potwierdzenie publikacji
+            RD->>DLQ: acknowledge partii
+        end
     end
     alt limit czasu minął, brakuje wiadomości
-        RD--)O: TimeoutError, nic nie jest potwierdzone
+        RD--)O: TimeoutError, przeniesione partie są potwierdzone
     else komplet
-        RD-)T: publikacja z atrybutem redriven = true
-        T-)RD: potwierdzenie publikacji
-        opt pobrano wiadomości
-            RD->>DLQ: acknowledge
-        end
         RD--)O: liczba przeniesionych
     end
 
