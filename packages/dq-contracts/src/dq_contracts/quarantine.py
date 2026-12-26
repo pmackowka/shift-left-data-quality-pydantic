@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from dq_contracts.enums import PipelineStage, QuarantineReason
 from dq_contracts.errors import (
     ERROR_FUTURE_TIMESTAMP,
-    ERROR_TIMESTAMP_OUT_OF_RANGE,
+    ERROR_STALE_TIMESTAMP,
     ERROR_VALUE_MISMATCH,
     BusinessRuleError,
 )
@@ -49,7 +49,7 @@ _ERROR_TYPE_TO_REASON: dict[str, QuarantineReason] = {
     # Kody z walidatorów własnych - stąd bierze się wartość trzymania ich w stałych.
     ERROR_FUTURE_TIMESTAMP: QuarantineReason.FUTURE_TIMESTAMP,
     ERROR_VALUE_MISMATCH: QuarantineReason.VALUE_MISMATCH,
-    ERROR_TIMESTAMP_OUT_OF_RANGE: QuarantineReason.OUT_OF_RANGE,
+    ERROR_STALE_TIMESTAMP: QuarantineReason.STALE_TIMESTAMP,
 }
 
 # Kolejność ważności powodów. Rekord potrafi złamać kilka reguł naraz, a raport
@@ -69,6 +69,7 @@ _REASON_PRIORITY: tuple[QuarantineReason, ...] = (
     QuarantineReason.NON_POSITIVE_AMOUNT,
     QuarantineReason.OUT_OF_RANGE,
     QuarantineReason.FUTURE_TIMESTAMP,
+    QuarantineReason.STALE_TIMESTAMP,
     QuarantineReason.VALUE_MISMATCH,
     QuarantineReason.DUPLICATE_TRANSACTION,
     QuarantineReason.SCHEMA_VIOLATION,

@@ -16,5 +16,5 @@ import dq_datagen
 def test_packages_are_importable() -> None:
     # Sprawdzamy wersję, a nie sam import, bo goły import przeszedłby też wtedy,
     # gdyby Python znalazł pusty katalog jako pakiet namespace'owy.
-    assert dq_contracts.__version__ == "0.1.0"
+    assert dq_contracts.__version__ == "0.2.0"
     assert dq_datagen.__version__ == "0.1.0"

@@ -16,7 +16,7 @@ name = "dq-contracts"
 #           zareagować, bo dane sprzed zmiany przestają spełniać kontrakt.
 # Numer wersji jedzie w kopercie każdej wiadomości, więc po stronie hurtowni
 # widać, który kontrakt wyprodukował dany rekord.
-version = "0.1.0"
+version = "0.2.0"
 description = "Versioned pydantic data contracts for ecommerce purchase events."
 requires-python = ">=3.12"
 dependencies = [

@@ -7,7 +7,7 @@ pydantic pilnuje dwóch pipeline'ów naraz — streamingowego (Pub/Sub → Cloud
 i batchowego — a rekord, który kontraktu nie spełnia, trafia do kwarantanny z powodem
 odrzucenia i oryginalną treścią.
 
-> **Status:** wszystkie 7 etapów gotowe. 230 testów, 100% pokrycia; streaming, batch
+> **Status:** wszystkie 7 etapów gotowe. 235 testów, 100% pokrycia; streaming, batch
 > i Terraform sprawdzane w CI przy każdym pull requeście.
 > **Demo na GCP: niewykonane.** Infrastruktura jest kompletnym, zwalidowanym kodem
 > Terraforma, ale świadomie nie została uruchomiona — nie istnieje projekt GCP ani wdrożona
@@ -118,10 +118,10 @@ Oczekiwany koniec `make local-stream` — liczby zgodne z odpowiedzią wzorcową
 events accepted             820
 distinct transactions       820
 quarantined                 200
-  ingest  duplicate_transaction       10
-  ...                                    (8 powodów po 10)
-  source  duplicate_transaction       15
-  ...                                    (8 powodów po 15)
+  ingest  duplicate_transaction        9
+  ...                                    (9 powodów po 8-9)
+  source  duplicate_transaction       14
+  ...                                    (9 powodów po 13-14)
 OK   source quarantine
 OK   ingest quarantine
 OK   accepted events: 820
@@ -144,7 +144,8 @@ frozen=True)`, powtórzona w modelach zagnieżdżonych, bo pydantic nie dziedzic
 | # | Reguła | Mechanizm pydantic | Powód w kwarantannie | Komunikat (z prawdziwego rekordu) |
 | --- | --- | --- | --- | --- |
 | 1 | wartość = suma pozycji + wysyłka − rabat, co do grosza | `model_validator(mode="after")`, `Decimal` | `value_mismatch` | `Transaction value 390.84 does not match line items (459.80 + shipping 0.00 - discount 68.97 = 390.83)` |
-| 2 | znacznik czasu nie z przyszłości (tolerancja 5 min) | `field_validator`, `AwareDatetime` | `future_timestamp` | `Event timestamp 2026-10-02T19:22:00+00:00 is more than 0:05:00 ahead of now (…)` |
+| 2a | znacznik czasu nie z przyszłości (tolerancja 5 min) | `field_validator`, `AwareDatetime` | `future_timestamp` | `Event timestamp 2026-10-02T19:22:00+00:00 is more than 0:05:00 ahead of now (…)` |
+| 2b | znacznik czasu nie starszy niż 3650 dni (BigQuery odrzuca przy streamingu dane sprzed ponad 10 lat) | `field_validator` | `stale_timestamp` | `Event timestamp 1970-01-01T00:00:00+00:00 is more than 3650 days before now (…)` |
 | 3 | cena i ilość dodatnie | `Field(gt=0)` w typach `Money`, `Quantity` | `non_positive_amount` | `items.1.price`: `Input should be greater than 0` (wejście `-59.49`) |
 | 4 | waluta z dozwolonego zbioru | `StrEnum` | `unsupported_currency` | `Input should be 'PLN', 'EUR', 'USD', 'GBP' or 'CZK'` (wejście `CHF`) |
 | 5 | brak duplikatu transakcji | `TransactionLedger` (stan, poza modelem) | `duplicate_transaction` | `Transaction 'T-12-0000003' has already been seen in this run` |
@@ -265,13 +266,13 @@ Python 3.12, pydantic 2.13 — liczą się proporcje, nie wartości bezwzględne
 
 | Wariant | µs / rekord | Rekordy / s | Przyjęte poprawne | Przepuszczone zepsute |
 | --- | ---: | ---: | ---: | ---: |
-| `json.loads` (sam parser, bez modelu) | 2,2 | 459 tys. | — | — |
-| `model_validate_json` (ścieżka produkcyjna) | 6,5 | 153 tys. | 100 000 | 125 |
-| `TypeAdapter.validate_json` | 6,5 | 153 tys. | 100 000 | 125 |
-| `TypeAdapter(list[...])` — cała partia naraz | 6,9 | 145 tys. | 100 000 | 0¹ |
-| `json.loads` + `model_validate` (strict) | 4,7 | 215 tys. | 0² | 0 |
-| `json.loads` + `model_validate(strict=False)` | 8,5 | 118 tys. | 100 000 | 250 |
-| `json.loads` + `model_construct` | 3,4 | 295 tys. | 100 000 | 1000 |
+| `json.loads` (sam parser, bez modelu) | 2,2 | 455 tys. | — | — |
+| `model_validate_json` (ścieżka produkcyjna) | 6,6 | 151 tys. | 100 000 | 112 |
+| `TypeAdapter.validate_json` | 6,7 | 150 tys. | 100 000 | 112 |
+| `TypeAdapter(list[...])` — cała partia naraz | 7,1 | 141 tys. | 100 000 | 0¹ |
+| `json.loads` + `model_validate` (strict) | 4,6 | 219 tys. | 0² | 0 |
+| `json.loads` + `model_validate(strict=False)` | 8,5 | 117 tys. | 100 000 | 223 |
+| `json.loads` + `model_construct` | 3,3 | 302 tys. | 100 000 | 1000 |
 
 ¹ Jeden zły rekord unieważnia całą partię — odrzucone zostają też poprawne.
 ² Strict w ścieżce Pythona odrzuca tekst w polach `Decimal`, `UUID` i `datetime`, czyli
@@ -284,7 +285,7 @@ każdy rekord sparsowany z JSON-a.
   z nazwy. Uzasadniony wyłącznie dla danych zwalidowanych chwilę wcześniej tym samym kontraktem.
 - **Tryb lax jest wolniejszy od strict i przepuszcza dwa razy więcej** — koercja kosztuje,
   a `"2"` zamiast `2` zostaje po cichu „naprawione".
-- **125 rekordów przepuszczonych przez strict to duplikaty.** Schemat ich z definicji nie
+- **112 rekordów przepuszczonych przez strict to duplikaty.** Schemat ich z definicji nie
   widzi — od tego jest pamięć transakcji.
 
 Wnioski i warianty odrzucone: [ADR 0006](docs/adr/0006-strict-mode-and-validate-json.md).
@@ -413,6 +414,8 @@ generator z jawnym czasem odniesienia (reguła „nie z przyszłości" nie jest 
   zmianie nazwy katalogu, której nie ma na GCS. Wersja chmurowa: load job + `MERGE`.
 - **Pamięć powtórek jest per instancja.** Przy kilku instancjach Cloud Run ostatnią
   gwarancją jest widok `events_deduplicated`, nie tabela.
+- **Zdarzenia starsze niż 3650 dni trafiają do kwarantanny także w batchu.** To limit
+  streamingu BigQuery, ale kontrakt jest wspólny; import głębszego archiwum wymagałby osobnej decyzji.
 - **`future_timestamp` jest względny.** Plik wygenerowany dziś i zwalidowany za dobę nie
   zawiera już części tych błędów — demo i testy podają czas odniesienia jawnie.
 

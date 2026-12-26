@@ -517,7 +517,7 @@ wheels = [
 
 [[package]]
 name = "dq-contracts"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/dq-contracts" }
 dependencies = [
     { name = "pydantic" },

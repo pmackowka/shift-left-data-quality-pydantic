@@ -1,7 +1,7 @@
 # ADR 0006: tryb strict i `model_validate_json` na ścieżce produkcyjnej
 
 - **Status:** przyjęta
-- **Data:** 2026-10-02 (pomiar), decyzja o strict z etapu 2
+- **Data:** 2026-12-26 (pomiar), decyzja o strict z etapu 2
 - **Etap:** 2 (kontrakt), potwierdzona benchmarkiem z etapu 5
 
 ## Kontekst
@@ -13,11 +13,11 @@ zamieniać w model na kilka sposobów. Decyzja wpływa jednocześnie na poprawno
 
 | Wariant | µs / rekord | Przepuszczone zepsute (z 1000) | Uwagi |
 | --- | ---: | ---: | --- |
-| **`model_validate_json`, strict** | 6,5 | 125 | 125 to duplikaty — schemat ich nie widzi, łapie je pamięć transakcji |
+| **`model_validate_json`, strict** | 6,6 | 112 | 112 to duplikaty — schemat ich nie widzi, łapie je pamięć transakcji |
 | `json.loads` + `model_validate`, strict | — | — | odrzuca każdy rekord: tekst w polach `Decimal`, `UUID`, `datetime` |
-| `json.loads` + `model_validate(strict=False)` | 8,5 | 250 | wolniejszy i przepuszcza `"2"` zamiast `2` |
-| `json.loads` + `model_construct` | 3,4 | 1000 | brak walidacji; `value` zostaje `str`, pozycje — słownikami |
-| `TypeAdapter(list[...])` na całej partii | 6,9 | 0 | jeden zły rekord odrzuca całą partię, w tym poprawne |
+| `json.loads` + `model_validate(strict=False)` | 8,5 | 223 | wolniejszy i przepuszcza `"2"` zamiast `2` |
+| `json.loads` + `model_construct` | 3,3 | 1000 | brak walidacji; `value` zostaje `str`, pozycje — słownikami |
+| `TypeAdapter(list[...])` na całej partii | 7,1 | 0 | jeden zły rekord odrzuca całą partię, w tym poprawne |
 
 ## Decyzja
 

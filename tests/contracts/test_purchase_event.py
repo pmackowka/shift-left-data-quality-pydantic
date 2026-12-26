@@ -13,10 +13,10 @@ import pytest
 from freezegun import freeze_time
 from pydantic import ValidationError
 
-from dq_contracts import MAX_CLOCK_SKEW, Currency, PurchaseEvent
+from dq_contracts import MAX_CLOCK_SKEW, MAX_EVENT_AGE, Currency, PurchaseEvent
 from dq_contracts.errors import (
     ERROR_FUTURE_TIMESTAMP,
-    ERROR_TIMESTAMP_OUT_OF_RANGE,
+    ERROR_STALE_TIMESTAMP,
     ERROR_VALUE_MISMATCH,
 )
 from tests.contracts.helpers import as_json
@@ -39,7 +39,7 @@ def test_valid_event_passes(valid_payload: dict[str, Any]) -> None:
     assert event.value == Decimal("49.99")
     assert len(event.items) == 2
     # Wersja kontraktu wypełnia się sama i jedzie z rekordem do hurtowni.
-    assert event.contract_version == "0.1.0"
+    assert event.contract_version == "0.2.0"
 
 
 # --- reguła 1: wartość transakcji kontra suma pozycji -----------------------
@@ -152,6 +152,43 @@ def test_naive_timestamp_is_rejected(valid_payload: dict[str, Any]) -> None:
         PurchaseEvent.model_validate_json(as_json(valid_payload))
 
     assert "timezone_aware" in error_types(exc_info.value)
+
+
+@freeze_time("2026-06-15 12:00:00+00:00")
+def test_oldest_allowed_timestamp_passes(valid_payload: dict[str, Any]) -> None:
+    """Wariant pozytywny graniczny: zdarzenie dokładnie w maksymalnym wieku."""
+    oldest = datetime.now(UTC) - MAX_EVENT_AGE
+    valid_payload["event_timestamp"] = oldest.isoformat()
+
+    assert PurchaseEvent.model_validate_json(as_json(valid_payload)).event_timestamp == oldest
+
+
+@freeze_time("2026-06-15 12:00:00+00:00")
+@pytest.mark.parametrize(
+    "timestamp",
+    [
+        (datetime(2026, 6, 15, 12, tzinfo=UTC) - MAX_EVENT_AGE - timedelta(seconds=1)).isoformat(),
+        "1970-01-01T00:00:00Z",
+        # Tej daty nie da się przeliczyć na UTC (rok 0) - ma być błędem walidacji, a nie
+        # wyjątkiem OverflowError, który ominąłby kwarantannę.
+        "0001-01-01T00:00:00+05:00",
+    ],
+)
+def test_stale_timestamp_is_rejected(valid_payload: dict[str, Any], timestamp: str) -> None:
+    """Wariant negatywny: hurtownia nie przyjęłaby takiego zdarzenia przy zapisie."""
+    valid_payload["event_timestamp"] = timestamp
+
+    with pytest.raises(ValidationError) as exc_info:
+        PurchaseEvent.model_validate_json(as_json(valid_payload))
+
+    assert error_types(exc_info.value) == [ERROR_STALE_TIMESTAMP]
+
+
+def test_max_event_age_is_stricter_than_bigquery() -> None:
+    """BigQuery przyjmuje przy streamingu 10 lat wstecz - kontrakt nie może przyjąć więcej."""
+    for year in range(2026, 2040):
+        now = datetime(year, 3, 1, tzinfo=UTC)
+        assert now - MAX_EVENT_AGE > now.replace(year=year - 10)
 
 
 # --- reguła 3: dodatnie ceny i ilości ---------------------------------------
@@ -324,21 +361,3 @@ def test_event_is_immutable(valid_payload: dict[str, Any]) -> None:
         event.value = Decimal("1.00")  # type: ignore[misc]
 
     assert "frozen_instance" in error_types(exc_info.value)
-
-
-def test_timestamp_not_representable_in_utc_is_a_validation_error(
-    valid_payload: dict[str, Any],
-) -> None:
-    """Data, której nie da się przeliczyć na UTC, ma być błędem walidacji, nie OverflowError."""
-    valid_payload["event_timestamp"] = "0001-01-01T00:00:00+05:00"
-
-    with pytest.raises(ValidationError) as caught:
-        PurchaseEvent.model_validate_json(as_json(valid_payload))
-
-    assert [e["type"] for e in caught.value.errors()] == [ERROR_TIMESTAMP_OUT_OF_RANGE]
-
-
-def test_earliest_utc_timestamp_is_accepted(valid_payload: dict[str, Any]) -> None:
-    valid_payload["event_timestamp"] = "0001-01-01T00:00:00Z"
-    event = PurchaseEvent.model_validate_json(as_json(valid_payload))
-    assert event.event_timestamp == datetime(1, 1, 1, tzinfo=UTC)
