@@ -11,7 +11,7 @@ wielkości. Zmiana dotyczy tylko tego modułu, bo reszta pipeline'u widzi wyłą
 Deduplikacja ma tu trzy warstwy, każda łapie co innego:
 
 1. `TransactionLedger` w usłudze - powtórki w obrębie jednej instancji, bez zapisu.
-2. `insertId` = identyfikator wiersza - BigQuery odrzuca ponowiony insert z tym samym
+2. `insertId` = odcisk treści wiersza - BigQuery odrzuca ponowiony insert z tym samym
    identyfikatorem w krótkim oknie (best effort, ok. minuty). Łapie ponowienia po awarii
    między zapisem a odpowiedzią 204, także między instancjami.
 3. Widok `events_deduplicated` w BigQuery (Terraform) - ostateczna gwarancja dla
@@ -24,7 +24,7 @@ from typing import Any
 from google.cloud import bigquery
 
 from dq_contracts import PurchaseEvent, RejectedRecord
-from dq_pipeline.validation import fingerprint
+from dq_pipeline.validation import event_fingerprint, fingerprint
 
 Insert = Callable[[str, list[dict[str, Any]], list[str]], Sequence[Mapping[str, Any]]]
 
@@ -48,13 +48,14 @@ class BigQuerySink:
         self.quarantine_table = f"{project}.{dataset}.quarantine"
 
     def write_events(self, events: Sequence[PurchaseEvent]) -> None:
-        # insertId = transaction_id. Zdarzenie przyjęte drugi raz ma ten sam identyfikator
-        # transakcji i tę samą treść (inaczej byłoby duplikatem w kwarantannie), więc
-        # odrzucenie ponowionego insertu niczego nie gubi.
+        # insertId z odcisku treści, nie sam transaction_id. Pamięć transakcji jest per
+        # instancja, więc dwie instancje mogą przyjąć dwa RÓŻNE rekordy z tym samym
+        # identyfikatorem. Z insertId = transaction_id BigQuery odrzuciłby jeden z nich po
+        # cichu; z odciskiem oba są w tabeli, a wspólny insertId mają tylko powtórki.
         self._write(
             self.events_table,
             [event.model_dump(mode="json") for event in events],
-            [event.transaction_id for event in events],
+            [event_fingerprint(event.model_dump_json()).hex() for event in events],
         )
 
     def write_rejected(self, records: Sequence[RejectedRecord]) -> None:
