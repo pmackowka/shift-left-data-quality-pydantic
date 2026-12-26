@@ -16,11 +16,11 @@ class TransactionRegistry:
     deduplikacją trwałą - restart procesu czyści stan, a druga instancja Cloud Run ma
     własny, niezależny zbiór.
 
-    Trwała deduplikacja w tym projekcie odbywa się warstwę niżej, w hurtowni:
-    zapis do BigQuery idzie przez MERGE po `transaction_id`, więc powtórzona wiadomość
-    nadpisuje wiersz zamiast dokładać drugi. Ten rejestr pełni inną rolę - wyłapuje
-    duplikat wcześnie, żeby w raporcie z przebiegu było widać, ile ich było i skąd
-    pochodziły. Bez niego duplikaty znikałyby po cichu w MERGE i nikt by ich nie policzył.
+    Trwała deduplikacja w tym projekcie odbywa się warstwę niżej, w hurtowni: raporty
+    czytają widok `events_deduplicated`, który pokazuje jeden wiersz na `transaction_id`.
+    Ten rejestr pełni inną rolę - wyłapuje duplikat wcześnie, żeby w raporcie z przebiegu
+    było widać, ile ich było i skąd pochodziły. Bez niego duplikaty znikałyby po cichu
+    w widoku i nikt by ich nie policzył.
 
     Świadomie odrzucony wariant: filtr Blooma zamiast zbioru. Oszczędziłby pamięci przy
     milionach identyfikatorów, ale kosztem fałszywych trafień - a fałszywe trafienie

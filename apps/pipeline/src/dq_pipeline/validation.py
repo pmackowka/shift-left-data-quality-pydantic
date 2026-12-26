@@ -148,7 +148,8 @@ class TransactionLedger:
 
     Zakres pamięci: jeden proces. Batch zasila ją identyfikatorami z wcześniejszych
     loadów (`seed`), co daje idempotentność między uruchomieniami; usługa ingest
-    startuje z pustą pamięcią - trwałą deduplikację w chmurze robi MERGE w BigQuery.
+    startuje z pustą pamięcią - w chmurze jeden wiersz na transakcję gwarantuje
+    dopiero widok `events_deduplicated` w BigQuery.
     """
 
     def __init__(self) -> None:

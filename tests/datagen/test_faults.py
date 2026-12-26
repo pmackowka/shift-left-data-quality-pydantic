@@ -22,8 +22,7 @@ ANCHOR_ID = "T-ANCHOR-000001"
 # żeby nowy powód dodany do kontraktu wywalił test kompletności poniżej - wtedy trzeba
 # albo dopisać błąd do katalogu, albo dopisać powód tutaj, z uzasadnieniem.
 NOT_GENERATED = {
-    # Uszkodzony JSON to sprawa transportu, nie kontraktu - wejdzie razem z dead-letter
-    # w etapie 4.
+    # Uszkodzony JSON to sprawa transportu, nie kontraktu - sprawdzają go testy pipeline'u.
     QuarantineReason.MALFORMED_PAYLOAD,
     # Granice górne, długości i wzorce są ograniczeniami typów, nie osobną regułą
     # z listy reguł kontraktu.

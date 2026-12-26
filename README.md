@@ -216,8 +216,8 @@ I drugi, z błędem typu w pozycji zamówienia:
   po kodzie, nigdy po treści komunikatu — komunikat wolno poprawić bez zmiany wersji kontraktu.
 - `stage` mówi, gdzie błąd wyszedł: `source` (u producenta), `ingest` (producent nie
   walidował) albo `batch`.
-- `raw_payload` jest oryginałem co do bajtu — rekord odrzucony bez oryginału nadaje się
-  tylko do policzenia.
+- `raw_payload` to oryginalna treść jako tekst — rekord odrzucony bez oryginału nadaje się
+  tylko do policzenia. Jedyny wyjątek od wierności: bajty spoza UTF-8 zamieniane są na U+FFFD.
 
 ## Powtórki, duplikaty i idempotentność
 
@@ -448,8 +448,8 @@ Projekt powstawał etapami; każdy kończył się jedną działającą komendą.
 
 ## Konwencje
 
-- Kod, nazwy, commity i opis repozytorium po angielsku; komentarze, docstringi i dokumentacja
-  po polsku.
+- Kod, nazwy i opis repozytorium po angielsku; komentarze, docstringi i dokumentacja po polsku.
+- Commity i PR-y: prefiks Conventional Commits i opis po polsku (starsza historia po angielsku).
 - Każda zmiana przez branch i pull request; CI uruchamia lint, typy, testy, streaming, batch
   i walidację Terraforma.
 

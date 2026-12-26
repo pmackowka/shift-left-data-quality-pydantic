@@ -155,7 +155,10 @@ class RejectedRecord(BaseModel):
     """
 
     raw_payload: str
-    """Oryginalna treść, dokładnie taka, jaka przyszła.
+    """Oryginalna treść jako tekst.
+
+    Dla poprawnego UTF-8 identyczna z tym, co przyszło. Kolumna jest tekstowa, więc bajty
+    spoza UTF-8 pipeline zamienia przed zapisem na U+FFFD.
 
     Przechowujemy ją, bo kwarantanna ma umożliwiać naprawę i ponowne wgranie.
     Rekord odrzucony bez oryginału nadaje się tylko do policzenia.
