@@ -138,9 +138,13 @@ TF := docker run --rm --user $$(id -u):$$(id -g) -e HOME=/tmp -v $(CURDIR)/infra
 # Walidacja bez konta GCP: format, init bez backendu (nie łączy się z GCS), validate
 # (składnia, typy, referencje między zasobami). Nie sprawdza uprawnień ani tego, czy
 # zasoby dałoby się utworzyć - to wiedziałby dopiero `plan` z poświadczeniami.
+# -lockfile=readonly: odpowiednik `uv sync --frozen` - init pada, gdy .terraform.lock.hcl nie
+# pasuje do versions.tf, zamiast po cichu go zmienić. Aktualizacja providera:
+# `terraform init -upgrade`, potem `terraform providers lock` z -platform dla
+# linux_amd64, linux_arm64, darwin_amd64 i darwin_arm64 (sumy kontrolne są per platforma).
 tf-validate: ## Walidacja Terraforma bez konta GCP (fmt, init -backend=false, validate)
 	$(TF) fmt -check -recursive
-	$(TF) init -backend=false -input=false
+	$(TF) init -backend=false -input=false -lockfile=readonly
 	$(TF) validate
 
 # Teardown: usuwa projekt GCP razem z zawartością (deletion_policy = "DELETE").
