@@ -22,7 +22,7 @@ SHELL := /bin/bash
 
 # .PHONY = te nazwy nie są plikami na dysku. Gdyby w repo pojawił się plik
 # o nazwie `test`, make uznałby cel za aktualny i nie zrobiłby nic.
-.PHONY: help setup lint format typecheck test check gen image local-stream local-stream-down batch-local bench schemas tf-validate destroy clean
+.PHONY: help setup lint format format-check typecheck test check gen image local-stream local-stream-down batch-local bench schemas tf-validate destroy clean
 
 # Help generuje się sam z komentarzy `## ...` przy celach. Dzięki temu nie
 # istnieje druga, ręcznie utrzymywana lista celów, która rozjechałaby się
@@ -52,6 +52,10 @@ format: ## ruff format + autofix importów
 	uv run ruff format .
 	uv run ruff check --fix .
 
+# Sprawdza format bez zmieniania plików - ten sam krok co w CI. Naprawia: `make format`.
+format-check: ## ruff format --check
+	uv run ruff format --check .
+
 # Bez argumentów - listę plików do sprawdzenia mypy bierze z `files`
 # w pyproject.toml, więc nie da się przypadkiem sprawdzić węższego zakresu
 # lokalnie niż w CI.
@@ -67,7 +71,7 @@ test: ## pytest z pokryciem, bez testów wydajnościowych
 # Cel złożony: make wykona zależności po kolei i przerwie na pierwszym błędzie.
 # Kolejność jest celowa - od najszybszego do najwolniejszego, żeby literówka
 # nie czekała na wynik testów.
-check: lint typecheck test ## Pełna bramka jakości, to samo co CI
+check: lint format-check typecheck test ## Pełna bramka jakości, to samo co CI
 
 # Parametry generatora. `?=` przypisuje wartość tylko wtedy, gdy zmienna nie przyszła
 # z linii poleceń ani ze środowiska - więc `make gen N=100000 ERR=0.05` nadpisuje

@@ -16,7 +16,7 @@ ma być produkcyjnej jakości, a mechanizmy wyjaśnione, nie tylko użyte.
 
 ```bash
 make setup                  # instaluje Pythona 3.12, tworzy .venv, synchronizuje workspace uv
-make check                  # lint + typy + testy, dokładnie ta sama bramka co CI
+make check                  # lint + format + typy + testy, dokładnie ta sama bramka co CI
 make lint                   # ruff check
 make format                 # ruff format + autofix importów
 make typecheck              # mypy strict z pluginem pydantic
