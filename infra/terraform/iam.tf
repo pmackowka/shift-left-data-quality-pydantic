@@ -48,23 +48,54 @@ resource "google_cloud_run_v2_service_iam_member" "push_invokes_ingest" {
   member   = "serviceAccount:${google_service_account.push.email}"
 }
 
-# Agent usługi Pub/Sub - konto zarządzane przez Google, tworzone przy włączeniu API.
-# To ON, a nie nasze konta, przenosi wiadomość na dead-letter, więc potrzebuje:
-#   - publikacji na temat dead-letter,
-#   - subskrypcji na subskrypcji źródłowej (żeby potwierdzić przeniesioną wiadomość).
-# Bez tych dwóch ról polityka dead-letter jest skonfigurowana, ale nie działa,
-# i to bez żadnego błędu - wiadomości są ponawiane w nieskończoność.
-# (Projekty sprzed kwietnia 2021 potrzebowały jeszcze roli tokenCreator dla agenta
-# przy push z OIDC; nowo tworzony projekt jej nie wymaga.)
+# Agent usługi Pub/Sub - konto zarządzane przez Google. To ON, a nie nasze konta,
+# przenosi wiadomość na dead-letter i podpisuje token OIDC dla subskrypcji push.
+#
+# Google tworzy agenta dopiero, gdy usługa go potrzebuje, a nieistniejącemu kontu nie da
+# się nadać roli. W nowym projekcie pierwszy apply padłby więc na rolach niżej - dlatego
+# agent powstaje jawnie, a każda rola czeka na niego przez `depends_on`.
+resource "google_workload_identity_service_agent" "pubsub" {
+  parent = "projects/${google_project.this.number}/locations/global/serviceProducers/pubsub.googleapis.com"
+
+  depends_on = [google_project_service.apis]
+}
+
 locals {
   pubsub_agent = "serviceAccount:service-${google_project.this.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
 }
 
+# Agent utworzony na żądanie NIE dostaje swojej standardowej roli automatycznie
+# (utworzony przez Google - dostaje), więc nadajemy ją sami.
+resource "google_project_iam_member" "agent_default_role" {
+  project = google_project.this.project_id
+  role    = "roles/pubsub.serviceAgent"
+  member  = local.pubsub_agent
+
+  depends_on = [google_workload_identity_service_agent.pubsub]
+}
+
+# Podpisywanie tokenu OIDC kontem pubsub-push. Rola na TYM JEDNYM koncie, nie na
+# projekcie - inaczej agent mógłby wystawiać tokeny każdego konta w projekcie.
+resource "google_service_account_iam_member" "agent_signs_push_tokens" {
+  service_account_id = google_service_account.push.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = local.pubsub_agent
+
+  depends_on = [google_workload_identity_service_agent.pubsub]
+}
+
+# Dead-letter wymaga od agenta dwóch uprawnień:
+#   - publikacji na temat dead-letter,
+#   - subskrypcji na subskrypcji źródłowej (żeby potwierdzić przeniesioną wiadomość).
+# Bez nich polityka dead-letter jest skonfigurowana, ale nie działa, i to bez żadnego
+# błędu - wiadomości są ponawiane w nieskończoność.
 resource "google_pubsub_topic_iam_member" "agent_publishes_dead_letters" {
   project = google_project.this.project_id
   topic   = google_pubsub_topic.dead_letter.name
   role    = "roles/pubsub.publisher"
   member  = local.pubsub_agent
+
+  depends_on = [google_workload_identity_service_agent.pubsub]
 }
 
 resource "google_pubsub_subscription_iam_member" "agent_acks_source" {
@@ -74,4 +105,6 @@ resource "google_pubsub_subscription_iam_member" "agent_acks_source" {
   subscription = google_pubsub_subscription.push[0].name
   role         = "roles/pubsub.subscriber"
   member       = local.pubsub_agent
+
+  depends_on = [google_workload_identity_service_agent.pubsub]
 }
