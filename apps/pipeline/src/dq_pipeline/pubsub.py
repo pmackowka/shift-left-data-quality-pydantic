@@ -55,8 +55,9 @@ _PUBLISH_TIMEOUT_S = 30.0
 class Topology:
     """Nazwy zasobów Pub/Sub - jedno miejsce zamiast łańcuchów rozsianych po kodzie.
 
-    Te same nazwy pojawią się w Terraformie (etap 6). Rozjazd między kodem a infrastrukturą
-    skończyłby się publikowaniem do tematu, którego nikt nie subskrybuje - bez błędu.
+    Te same nazwy są w Terraformie, pilnuje tego `tests/test_terraform_names.py`.
+    Rozjazd między kodem a infrastrukturą skończyłby się publikowaniem do tematu, którego
+    nikt nie subskrybuje - bez błędu.
     """
 
     project: str

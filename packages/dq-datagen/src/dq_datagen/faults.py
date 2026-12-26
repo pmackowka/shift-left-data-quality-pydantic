@@ -81,7 +81,7 @@ class FaultSpec:
 # --- wstrzykiwacze ----------------------------------------------------------
 #
 # Konwencja: każda funkcja modyfikuje payload w miejscu i nic nie zwraca. Payload
-# jest zawsze świeżą kopią (powstaje z `json.loads`), więc mutacja nie ma efektów
+# jest zawsze świeżą kopią (powstaje z `model_dump`), więc mutacja nie ma efektów
 # ubocznych poza rekordem, który właśnie psujemy.
 
 

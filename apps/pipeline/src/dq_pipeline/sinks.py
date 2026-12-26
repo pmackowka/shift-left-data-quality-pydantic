@@ -2,12 +2,12 @@
 
 `Sink` to protokół, a nie klasa bazowa. Implementacja nie musi niczego dziedziczyć,
 wystarczy, że ma te dwie metody - mypy sprawdzi zgodność strukturalnie. Dzięki temu
-sink BigQuery (etap 6) nie będzie zależał od tego modułu, a testy mogą podstawić
+sink BigQuery (`dq_pipeline.bq`) nie zależy od tego modułu, a testy mogą podstawić
 dowolny obiekt z tymi metodami.
 
 Implementacja lokalna pisze JSONL - po jednym pliku na tabelę docelową. Pliki mają
-dokładnie te kolumny, co przyszłe tabele BigQuery, więc raport DuckDB na plikach
-lokalnych to ten sam SQL, który później pójdzie na hurtownię. Uzasadnienie wyboru
+dokładnie te kolumny, co tabele BigQuery, więc raport DuckDB na plikach
+lokalnych to ten sam SQL, który poszedłby na hurtownię. Uzasadnienie wyboru
 zamiast emulatora BigQuery: docs/adr/0001-local-sink-instead-of-bigquery-emulator.md.
 """
 
