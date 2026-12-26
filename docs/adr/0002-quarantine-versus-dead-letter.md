@@ -32,6 +32,8 @@ Pierwotny plan kierował uszkodzony JSON na dead-letter, a dead-letter w całoś
 - Tabela kodów odpowiedzi w `dq_pipeline.ingest` jest jedynym miejscem tej logiki.
 - Redrive potwierdza wiadomość na dead-letter dopiero po potwierdzonej publikacji — najgorszy
   przypadek to podwójna publikacja, którą ingest rozpozna jako powtórkę (ADR 0003).
+  Pracuje partiami: publikacja i ack przed pobraniem następnej, żeby przy długiej kolejce
+  wypożyczenie wiadomości nie wygasło przed publikacją.
 - Przeniesienie na dead-letter nie zostało zweryfikowane end-to-end: emulator Pub/Sub przy
   serii wiadomości wstrzymuje push po ok. 3 nieudanych rundach i niczego nie przenosi.
   Demo kładzie wiadomości na dead-letter wprost i sprawdza redrive.

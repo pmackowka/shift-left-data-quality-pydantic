@@ -77,8 +77,8 @@ resource "google_pubsub_subscription" "dead_letter_pull" {
   name    = "purchase-events-dlq-pull"
   topic   = google_pubsub_topic.dead_letter.id
 
-  # Redrive najpierw zbiera wiadomości, potem je publikuje - minuta zapasu, zanim
-  # niepotwierdzone wiadomości wrócą do kolejki.
+  # Czas na publikację i potwierdzenie jednej partii redrive (do 100 wiadomości),
+  # zanim jej wiadomości wrócą do kolejki.
   ack_deadline_seconds = 60
 
   # Wiadomości na dead-letter czekają na człowieka - 7 dni to maksimum Pub/Sub.

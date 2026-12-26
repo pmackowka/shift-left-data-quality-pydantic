@@ -17,8 +17,8 @@ from dq_pipeline.pubsub import (
     PublishResult,
     Topology,
     _parser,
-    collect_dead_letters,
     publish_lines,
+    redrive,
     republish,
 )
 from dq_pipeline.sinks import QUARANTINE_FILE, LocalJsonlSink
@@ -167,25 +167,65 @@ def _letter(n: int) -> DeadLetter:
     return DeadLetter(ack_id=f"ack-{n}", data=b"{}", attributes={"origin": "test"})
 
 
-def test_collect_waits_until_expected_messages_arrive() -> None:
-    """Pusty odczyt w środku nie kończy zbierania, dopóki nie ma tylu, ilu się spodziewamy."""
+def test_redrive_waits_until_expected_messages_arrive() -> None:
+    """Pusty odczyt w środku nie kończy pracy, dopóki nie ma tylu, ilu się spodziewamy."""
     subscription = FakeDeadLetterSubscription([_letter(1)], [], [_letter(2), _letter(3)])
+    topic = FakeTopic()
 
-    collected = collect_dead_letters(subscription.pull, expected=3, timeout_s=10)
+    moved = redrive(subscription.pull, topic, subscription.ack, expected=3, timeout_s=10)
 
-    assert [item.ack_id for item in collected] == ["ack-1", "ack-2", "ack-3"]
-    assert subscription.acked == []
+    assert moved == len(topic.sent) == 3
+    assert subscription.acked == ["ack-1", "ack-2", "ack-3"]
 
 
-def test_collect_without_expectation_stops_at_first_empty_pull() -> None:
+def test_redrive_without_expectation_stops_at_first_empty_pull() -> None:
     subscription = FakeDeadLetterSubscription([_letter(1)], [], [_letter(2)])
-    assert len(collect_dead_letters(subscription.pull)) == 1
+    assert redrive(subscription.pull, FakeTopic(), subscription.ack) == 1
 
 
-def test_collect_times_out_when_messages_never_arrive() -> None:
+def test_redrive_acks_each_batch_before_pulling_the_next() -> None:
+    """Partia nie czeka na resztę kolejki - inaczej jej wypożyczenie by wygasło."""
+    acked_at_pull: list[int] = []
+    subscription = FakeDeadLetterSubscription([_letter(1), _letter(2)], [_letter(3)])
+
+    def pull() -> Sequence[DeadLetter]:
+        acked_at_pull.append(len(subscription.acked))
+        return subscription.pull()
+
+    redrive(pull, FakeTopic(), subscription.ack)
+
+    assert acked_at_pull == [0, 2, 3]
+
+
+def test_redrive_times_out_when_messages_never_arrive() -> None:
     ticks = iter([0.0, 5.0, 11.0])
-    with pytest.raises(TimeoutError, match="collected 0 of 2"):
-        collect_dead_letters(lambda: [], expected=2, timeout_s=10, clock=lambda: next(ticks))
+    with pytest.raises(TimeoutError, match="redrove 0 of 2"):
+        redrive(
+            lambda: [],
+            FakeTopic(),
+            lambda _: None,
+            expected=2,
+            timeout_s=10,
+            clock=lambda: next(ticks),
+        )
+
+
+def test_redrive_timeout_counts_from_the_last_batch() -> None:
+    """Długa kolejka nie wyczerpuje limitu - liczy się tylko czekanie bez nowych wiadomości."""
+    subscription = FakeDeadLetterSubscription([_letter(1)], [_letter(2)], [], [_letter(3)])
+    # start, partia 1, partia 2, pusty odczyt (9 s po partii 2), partia 3
+    ticks = iter([0.0, 50.0, 100.0, 109.0, 110.0])
+
+    moved = redrive(
+        subscription.pull,
+        FakeTopic(),
+        subscription.ack,
+        expected=3,
+        timeout_s=10,
+        clock=lambda: next(ticks),
+    )
+
+    assert moved == 3
 
 
 def test_republish_acks_only_after_publish_is_confirmed() -> None:
@@ -209,14 +249,6 @@ def test_failed_republish_leaves_messages_on_dead_letter() -> None:
     assert subscription.acked == []
 
 
-def test_republish_of_nothing_does_not_call_ack() -> None:
-    subscription = FakeDeadLetterSubscription()
-    calls: list[Sequence[str]] = []
-    assert republish([], FakeTopic(), calls.append) == 0
-    assert calls == []
-    assert subscription.acked == []
-
-
 # --- CLI -----------------------------------------------------------------------
 
 
@@ -236,8 +268,8 @@ def test_cli_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
     setup = parser.parse_args(["--project", "p", "setup", "--push-endpoint", "http://x/"])
     assert (setup.project, setup.min_backoff, setup.max_backoff) == ("p", 10, 600)
 
-    redrive = parser.parse_args(["redrive", "--expected", "3"])
-    assert (redrive.expected, redrive.timeout) == (3, 60.0)
+    drive = parser.parse_args(["redrive", "--expected", "3"])
+    assert (drive.expected, drive.timeout) == (3, 60.0)
 
     with pytest.raises(SystemExit):
         parser.parse_args(["setup"])

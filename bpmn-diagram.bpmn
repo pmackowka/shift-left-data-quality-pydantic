@@ -49,23 +49,24 @@
 </bpmn:process>
 <bpmn:process id="P_red" isExecutable="false">
 <bpmn:startEvent id="r_start" name="Awaria usunięta"><bpmn:outgoing>f_r_start_r_loop</bpmn:outgoing></bpmn:startEvent>
-<bpmn:exclusiveGateway id="r_loop"><bpmn:incoming>f_r_start_r_loop</bpmn:incoming><bpmn:incoming>f_r_time_r_loop</bpmn:incoming><bpmn:outgoing>f_r_loop_r_pull</bpmn:outgoing></bpmn:exclusiveGateway>
-<bpmn:serviceTask id="r_pull" name="Pobierz z dead-letter bez ack"><bpmn:incoming>f_r_loop_r_pull</bpmn:incoming><bpmn:outgoing>f_r_pull_r_full</bpmn:outgoing></bpmn:serviceTask>
-<bpmn:exclusiveGateway id="r_full" name="Pusto i komplet?"><bpmn:incoming>f_r_pull_r_full</bpmn:incoming><bpmn:outgoing>f_r_full_r_time</bpmn:outgoing><bpmn:outgoing>f_r_full_r_send</bpmn:outgoing></bpmn:exclusiveGateway>
-<bpmn:exclusiveGateway id="r_time" name="Pusto po limicie czasu?"><bpmn:incoming>f_r_full_r_time</bpmn:incoming><bpmn:outgoing>f_r_time_r_loop</bpmn:outgoing><bpmn:outgoing>f_r_time_r_fail</bpmn:outgoing></bpmn:exclusiveGateway>
-<bpmn:endEvent id="r_fail" name="Timeout, nic bez ack"><bpmn:incoming>f_r_time_r_fail</bpmn:incoming></bpmn:endEvent>
-<bpmn:sendTask id="r_send" name="Opublikuj ponownie (redriven=true)"><bpmn:incoming>f_r_full_r_send</bpmn:incoming><bpmn:outgoing>f_r_send_r_ack</bpmn:outgoing></bpmn:sendTask>
-<bpmn:sendTask id="r_ack" name="Potwierdź na dead-letter (ack)"><bpmn:incoming>f_r_send_r_ack</bpmn:incoming><bpmn:outgoing>f_r_ack_r_end</bpmn:outgoing></bpmn:sendTask>
-<bpmn:endEvent id="r_end" name="Wiadomości znów na temacie"><bpmn:incoming>f_r_ack_r_end</bpmn:incoming></bpmn:endEvent>
+<bpmn:exclusiveGateway id="r_loop"><bpmn:incoming>f_r_start_r_loop</bpmn:incoming><bpmn:incoming>f_r_time_r_loop</bpmn:incoming><bpmn:incoming>f_r_ack_r_loop</bpmn:incoming><bpmn:outgoing>f_r_loop_r_pull</bpmn:outgoing></bpmn:exclusiveGateway>
+<bpmn:serviceTask id="r_pull" name="Pobierz partię z dead-letter"><bpmn:incoming>f_r_loop_r_pull</bpmn:incoming><bpmn:outgoing>f_r_pull_r_full</bpmn:outgoing></bpmn:serviceTask>
+<bpmn:exclusiveGateway id="r_full" name="Partia pusta?"><bpmn:incoming>f_r_pull_r_full</bpmn:incoming><bpmn:outgoing>f_r_full_r_time</bpmn:outgoing><bpmn:outgoing>f_r_full_r_send</bpmn:outgoing></bpmn:exclusiveGateway>
+<bpmn:exclusiveGateway id="r_time" name="Komplet?"><bpmn:incoming>f_r_full_r_time</bpmn:incoming><bpmn:outgoing>f_r_time_r_loop</bpmn:outgoing><bpmn:outgoing>f_r_time_r_fail</bpmn:outgoing><bpmn:outgoing>f_r_time_r_end</bpmn:outgoing></bpmn:exclusiveGateway>
+<bpmn:endEvent id="r_fail" name="Timeout, brak kompletu"><bpmn:incoming>f_r_time_r_fail</bpmn:incoming></bpmn:endEvent>
+<bpmn:sendTask id="r_send" name="Opublikuj partię (redriven=true)"><bpmn:incoming>f_r_full_r_send</bpmn:incoming><bpmn:outgoing>f_r_send_r_ack</bpmn:outgoing></bpmn:sendTask>
+<bpmn:sendTask id="r_ack" name="Potwierdź partię (ack)"><bpmn:incoming>f_r_send_r_ack</bpmn:incoming><bpmn:outgoing>f_r_ack_r_loop</bpmn:outgoing></bpmn:sendTask>
+<bpmn:endEvent id="r_end" name="Wiadomości znów na temacie"><bpmn:incoming>f_r_time_r_end</bpmn:incoming></bpmn:endEvent>
 <bpmn:sequenceFlow id="f_r_start_r_loop" sourceRef="r_start" targetRef="r_loop" />
 <bpmn:sequenceFlow id="f_r_loop_r_pull" sourceRef="r_loop" targetRef="r_pull" />
 <bpmn:sequenceFlow id="f_r_pull_r_full" sourceRef="r_pull" targetRef="r_full" />
-<bpmn:sequenceFlow id="f_r_full_r_time" name="nie" sourceRef="r_full" targetRef="r_time" />
-<bpmn:sequenceFlow id="f_r_full_r_send" name="tak" sourceRef="r_full" targetRef="r_send" />
+<bpmn:sequenceFlow id="f_r_full_r_time" name="tak" sourceRef="r_full" targetRef="r_time" />
+<bpmn:sequenceFlow id="f_r_full_r_send" name="nie" sourceRef="r_full" targetRef="r_send" />
 <bpmn:sequenceFlow id="f_r_time_r_loop" name="nie" sourceRef="r_time" targetRef="r_loop" />
-<bpmn:sequenceFlow id="f_r_time_r_fail" name="tak" sourceRef="r_time" targetRef="r_fail" />
+<bpmn:sequenceFlow id="f_r_time_r_fail" name="limit" sourceRef="r_time" targetRef="r_fail" />
 <bpmn:sequenceFlow id="f_r_send_r_ack" sourceRef="r_send" targetRef="r_ack" />
-<bpmn:sequenceFlow id="f_r_ack_r_end" sourceRef="r_ack" targetRef="r_end" />
+<bpmn:sequenceFlow id="f_r_ack_r_loop" sourceRef="r_ack" targetRef="r_loop" />
+<bpmn:sequenceFlow id="f_r_time_r_end" name="tak" sourceRef="r_time" targetRef="r_end" />
 
 </bpmn:process>
 <bpmn:process id="P_ing" isExecutable="false">
@@ -255,7 +256,8 @@
 <bpmndi:BPMNEdge id="f_r_time_r_loop_di" bpmnElement="f_r_time_r_loop"><di:waypoint x="760" y="475" /><di:waypoint x="760" y="430" /><di:waypoint x="340" y="430" /><di:waypoint x="340" y="475" /><bpmndi:BPMNLabel><dc:Bounds x="734" y="434" width="24" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
 <bpmndi:BPMNEdge id="f_r_time_r_fail_di" bpmnElement="f_r_time_r_fail"><di:waypoint x="785" y="500" /><di:waypoint x="842" y="500" /><bpmndi:BPMNLabel><dc:Bounds x="794" y="505" width="24" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
 <bpmndi:BPMNEdge id="f_r_send_r_ack_di" bpmnElement="f_r_send_r_ack"><di:waypoint x="1070" y="500" /><di:waypoint x="1100" y="500" /></bpmndi:BPMNEdge>
-<bpmndi:BPMNEdge id="f_r_ack_r_end_di" bpmnElement="f_r_ack_r_end"><di:waypoint x="1240" y="500" /><di:waypoint x="1302" y="500" /></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f_r_ack_r_loop_di" bpmnElement="f_r_ack_r_loop"><di:waypoint x="1170" y="460" /><di:waypoint x="1170" y="415" /><di:waypoint x="340" y="415" /><di:waypoint x="340" y="475" /></bpmndi:BPMNEdge>
+<bpmndi:BPMNEdge id="f_r_time_r_end_di" bpmnElement="f_r_time_r_end"><di:waypoint x="760" y="525" /><di:waypoint x="760" y="605" /><di:waypoint x="1270" y="605" /><di:waypoint x="1270" y="500" /><di:waypoint x="1302" y="500" /><bpmndi:BPMNLabel><dc:Bounds x="766" y="545" width="24" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
 <bpmndi:BPMNEdge id="f_i_start_i_env_di" bpmnElement="f_i_start_i_env"><di:waypoint x="268" y="950" /><di:waypoint x="335" y="950" /></bpmndi:BPMNEdge>
 <bpmndi:BPMNEdge id="f_i_env_i_422_di" bpmnElement="f_i_env_i_422"><di:waypoint x="360" y="925" /><di:waypoint x="360" y="870" /><di:waypoint x="422" y="870" /><bpmndi:BPMNLabel><dc:Bounds x="336" y="900" width="20" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
 <bpmndi:BPMNEdge id="f_i_env_i_check_di" bpmnElement="f_i_env_i_check"><di:waypoint x="385" y="950" /><di:waypoint x="430" y="950" /><bpmndi:BPMNLabel><dc:Bounds x="394" y="930" width="24" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
