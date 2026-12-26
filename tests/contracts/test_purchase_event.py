@@ -14,7 +14,11 @@ from freezegun import freeze_time
 from pydantic import ValidationError
 
 from dq_contracts import MAX_CLOCK_SKEW, Currency, PurchaseEvent
-from dq_contracts.errors import ERROR_FUTURE_TIMESTAMP, ERROR_VALUE_MISMATCH
+from dq_contracts.errors import (
+    ERROR_FUTURE_TIMESTAMP,
+    ERROR_TIMESTAMP_OUT_OF_RANGE,
+    ERROR_VALUE_MISMATCH,
+)
 from tests.contracts.helpers import as_json
 
 
@@ -320,3 +324,21 @@ def test_event_is_immutable(valid_payload: dict[str, Any]) -> None:
         event.value = Decimal("1.00")  # type: ignore[misc]
 
     assert "frozen_instance" in error_types(exc_info.value)
+
+
+def test_timestamp_not_representable_in_utc_is_a_validation_error(
+    valid_payload: dict[str, Any],
+) -> None:
+    """Data, której nie da się przeliczyć na UTC, ma być błędem walidacji, nie OverflowError."""
+    valid_payload["event_timestamp"] = "0001-01-01T00:00:00+05:00"
+
+    with pytest.raises(ValidationError) as caught:
+        PurchaseEvent.model_validate_json(as_json(valid_payload))
+
+    assert [e["type"] for e in caught.value.errors()] == [ERROR_TIMESTAMP_OUT_OF_RANGE]
+
+
+def test_earliest_utc_timestamp_is_accepted(valid_payload: dict[str, Any]) -> None:
+    valid_payload["event_timestamp"] = "0001-01-01T00:00:00Z"
+    event = PurchaseEvent.model_validate_json(as_json(valid_payload))
+    assert event.event_timestamp == datetime(1, 1, 1, tzinfo=UTC)

@@ -17,7 +17,12 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from dq_contracts.enums import PipelineStage, QuarantineReason
-from dq_contracts.errors import ERROR_FUTURE_TIMESTAMP, ERROR_VALUE_MISMATCH, BusinessRuleError
+from dq_contracts.errors import (
+    ERROR_FUTURE_TIMESTAMP,
+    ERROR_TIMESTAMP_OUT_OF_RANGE,
+    ERROR_VALUE_MISMATCH,
+    BusinessRuleError,
+)
 from dq_contracts.version import CONTRACT_VERSION
 
 # Mapowanie technicznego typu błędu pydantic na kategorię raportową.
@@ -44,6 +49,7 @@ _ERROR_TYPE_TO_REASON: dict[str, QuarantineReason] = {
     # Kody z walidatorów własnych - stąd bierze się wartość trzymania ich w stałych.
     ERROR_FUTURE_TIMESTAMP: QuarantineReason.FUTURE_TIMESTAMP,
     ERROR_VALUE_MISMATCH: QuarantineReason.VALUE_MISMATCH,
+    ERROR_TIMESTAMP_OUT_OF_RANGE: QuarantineReason.OUT_OF_RANGE,
 }
 
 # Kolejność ważności powodów. Rekord potrafi złamać kilka reguł naraz, a raport
@@ -188,7 +194,10 @@ def to_rejected_record(
     """Buduje rekord kwarantanny z błędu walidacji pydantic."""
     issues = [
         ValidationIssue(
-            field_path=_field_path(item["loc"]),
+            # Ścieżka zawiera nazwę pola nadmiarowego, a tę wymyśla producent - bez obcięcia
+            # długa nazwa łamałaby limit `ValidationIssue` i rekord nie trafiłby do
+            # kwarantanny. Pełna nazwa zostaje w `raw_payload`.
+            field_path=_field_path(item["loc"])[:200],
             error_type=item["type"],
             message=item["msg"],
             # `input` bywa dowolnym obiektem, łącznie z takim, którego repr jest

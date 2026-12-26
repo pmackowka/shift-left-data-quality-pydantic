@@ -15,7 +15,11 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 from pydantic_core import PydanticCustomError
 
 from dq_contracts.enums import Channel, Currency
-from dq_contracts.errors import ERROR_FUTURE_TIMESTAMP, ERROR_VALUE_MISMATCH
+from dq_contracts.errors import (
+    ERROR_FUTURE_TIMESTAMP,
+    ERROR_TIMESTAMP_OUT_OF_RANGE,
+    ERROR_VALUE_MISMATCH,
+)
 from dq_contracts.version import CONTRACT_VERSION
 
 # Tolerancja na rozjazd zegarów między producentem a systemem walidującym.
@@ -201,7 +205,18 @@ class PurchaseEvent(BaseModel):
         # obojętna dla wyniku porównania (obie daty są świadome strefy), ale ważna
         # dla komunikatu błędu: użytkownik widzi w nim znacznik w takiej postaci,
         # w jakiej go wysłał.
-        return value.astimezone(UTC)
+        try:
+            return value.astimezone(UTC)
+        except OverflowError as exc:
+            # Pierwszy dzień roku 1 w strefie na wschód od Greenwich to w UTC rok 0, którego
+            # datetime nie wyraża. Pydantic zamienia na ValidationError tylko ValueError,
+            # AssertionError i własne wyjątki - OverflowError przeleciałby przez walidację
+            # i zamiast kwarantanny byłaby awaria usługi.
+            raise PydanticCustomError(
+                ERROR_TIMESTAMP_OUT_OF_RANGE,
+                "Event timestamp {ts} cannot be represented in UTC",
+                {"ts": value.isoformat()},
+            ) from exc
 
     @model_validator(mode="after")
     def value_must_match_line_items(self) -> Self:
